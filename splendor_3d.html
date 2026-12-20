@@ -1,0 +1,2928 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>3D 스플렌더 · 전통 놀이방</title>
+  <!-- Three.js & PeerJS -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+  <style>
+    :root {
+      --bg-wood: #2a1810;
+      --bg-panel: rgba(38, 22, 14, 0.88);
+      --bg-panel-solid: #2b1810;
+      --border-gold: rgba(218, 174, 92, 0.55);
+      --gold: #f0c25e;
+      --gold-deep: #b88224;
+      --text-main: #f9eed9;
+      --text-sub: #d7c09a;
+      --danger: #e75c4b;
+      --success: #58c27d;
+      --radius: 14px;
+      --shadow: 0 10px 28px rgba(0,0,0,0.45);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: radial-gradient(circle at 50% 35%, #5c3721 0%, #2a1810 65%, #160c07 100%);
+      color: var(--text-main);
+      font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', 'Noto Sans KR', system-ui, -apple-system, sans-serif;
+      user-select: none;
+    }
+
+    /* 3D Canvas Container */
+    #three-wrap {
+      position: fixed; inset: 0; z-index: 1; touch-action: none;
+    }
+    #three-wrap canvas { display: block; width: 100%; height: 100%; }
+
+    /* Always guarantee hidden modals never block clicks */
+    .hidden, .modal.hidden {
+      display: none !important;
+      pointer-events: none !important;
+    }
+
+    /* Top HUD */
+    #top-hud {
+      position: fixed; top: 8px; left: 8px; right: 8px; z-index: 20;
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      pointer-events: none;
+    }
+    #top-hud > * { pointer-events: auto; }
+    .hud-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .hud-pill {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-gold);
+      border-radius: 999px;
+      padding: 6px 11px;
+      font-size: 12px; font-weight: 700;
+      color: var(--text-main);
+      display: inline-flex; align-items: center; gap: 5px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.35);
+      backdrop-filter: blur(6px);
+      cursor: pointer;
+    }
+    .hud-pill.static { cursor: default; }
+    .hud-pill.active-turn {
+      background: linear-gradient(135deg, #6e4516, #a66a1e);
+      border-color: #ffe08a;
+      color: #fff6d9;
+    }
+    .hud-pill.spectate-badge {
+      background: rgba(20, 78, 96, 0.9);
+      border-color: #6ad7f5;
+      color: #dcf7ff;
+    }
+    .icon-btn {
+      width: 34px; height: 34px; padding: 0; justify-content: center;
+      font-size: 15px; border-radius: 50%;
+    }
+
+    /* Connection / Pause Banners */
+    #conn-banner, #pause-banner {
+      position: fixed; top: 52px; left: 50%; transform: translateX(-50%);
+      z-index: 45; padding: 7px 14px; border-radius: 999px;
+      font-size: 12px; font-weight: 700; display: none;
+      box-shadow: var(--shadow); white-space: nowrap;
+    }
+    #conn-banner.show { display: block; background: #8c2d1f; border: 1px solid #ff9b87; color: #fff; }
+    #pause-banner.show { display: block; background: #6b450f; border: 1px solid #ffd570; color: #fff4d1; }
+
+    /* Record Panel */
+    #record-panel {
+      position: fixed; top: 50px; left: 10px; z-index: 40;
+      width: min(300px, calc(100vw - 20px));
+      background: var(--bg-panel-solid);
+      border: 1px solid var(--border-gold);
+      border-radius: var(--radius);
+      padding: 12px; box-shadow: var(--shadow);
+      display: none;
+    }
+    #record-panel.open { display: block; }
+    .rec-table { width: 100%; border-collapse: collapse; font-size: 12px; margin-top: 6px; }
+    .rec-table th, .rec-table td {
+      border: 1px solid rgba(218,174,92,0.28); padding: 4px 6px; text-align: center;
+    }
+    .rec-table th { color: var(--gold); background: rgba(255,255,255,0.04); }
+
+    /* Right/Center Interactive Board Overlay (Quick Play Dock) */
+    #board-toggle-bar {
+      position: fixed; top: 48px; right: 8px; z-index: 19;
+      display: flex; gap: 6px;
+    }
+
+    #play-dock {
+      position: fixed; left: 50%; bottom: 8px; transform: translateX(-50%);
+      z-index: 25;
+      width: min(980px, calc(100vw - 12px));
+      display: flex; flex-direction: column; gap: 6px;
+      pointer-events: none;
+    }
+    #play-dock > * { pointer-events: auto; }
+
+    /* Player Summary Strip */
+    #players-strip {
+      display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px;
+      scrollbar-width: none;
+    }
+    #players-strip::-webkit-scrollbar { display: none; }
+    .p-card {
+      flex: 1 0 155px; max-width: 240px;
+      background: rgba(34, 20, 12, 0.9);
+      border: 1.5px solid rgba(218, 174, 92, 0.35);
+      border-radius: 12px; padding: 6px 8px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.35);
+      transition: transform .15s, border-color .15s;
+    }
+    .p-card.active {
+      border-color: #ffe08a;
+      background: linear-gradient(160deg, rgba(84,48,18,0.95), rgba(44,24,12,0.95));
+      transform: translateY(-2px);
+    }
+    .p-card.me { box-shadow: 0 0 0 1px rgba(100,220,255,0.45), 0 4px 12px rgba(0,0,0,0.35); }
+    .p-head { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 800; }
+    .p-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 110px; }
+    .p-pts {
+      background: linear-gradient(135deg, #f3ca65, #b9821f);
+      color: #241306; font-weight: 900; padding: 1px 7px; border-radius: 999px; font-size: 12px;
+    }
+    .p-gems { display: flex; gap: 3px; margin-top: 4px; flex-wrap: wrap; align-items: center; }
+    .mini-gem {
+      display: inline-flex; align-items: center; gap: 2px;
+      font-size: 10px; font-weight: 800;
+      padding: 1px 4px; border-radius: 6px;
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.16);
+    }
+    .mini-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; border: 1px solid rgba(255,255,255,0.5); }
+    .p-meta { font-size: 10px; color: var(--text-sub); margin-top: 3px; display: flex; justify-content: space-between; align-items: center; }
+    .p-reserved-row { display: flex; gap: 3px; margin-top: 3px; flex-wrap: wrap; }
+    .res-chip {
+      font-size: 10px; font-weight: 800; padding: 2px 5px; border-radius: 6px;
+      background: rgba(240,194,94,0.18); border: 1px solid rgba(240,194,94,0.55);
+      color: #ffe8ad; cursor: pointer;
+    }
+    .res-chip:hover { background: rgba(240,194,94,0.35); }
+    .p-purchased-row { display: flex; gap: 3px; margin-top: 4px; flex-wrap: wrap; }
+    .pur-chip {
+      display: inline-flex; align-items: center; gap: 2px;
+      font-size: 10px; font-weight: 800; padding: 1px 4px; border-radius: 5px;
+      background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.28);
+      color: #fff;
+    }
+
+    /* Gem Bank Bar */
+    #bank-bar {
+      background: rgba(34, 20, 12, 0.92);
+      border: 1.5px solid var(--border-gold);
+      border-radius: 14px;
+      padding: 6px 8px;
+      display: flex; align-items: center; justify-content: space-between; gap: 6px;
+      flex-wrap: wrap;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(8px);
+    }
+    .gem-bank-list { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+    .gem-btn {
+      display: inline-flex; align-items: center; gap: 5px;
+      border-radius: 999px; padding: 4px 10px 4px 4px;
+      border: 3px solid rgba(255,255,255,0.45);
+      background: radial-gradient(circle at 35% 30%, #fffaf0, #eadec8) !important;
+      font-size: 12px; font-weight: 900; color: #1f140c !important;
+      box-shadow: 0 3px 8px rgba(0,0,0,0.45), inset 0 2px 3px rgba(255,255,255,0.9);
+      cursor: pointer; transition: transform .1s, box-shadow .1s, border-color .1s;
+      min-width: 56px; justify-content: center;
+    }
+    .gem-btn:active { transform: scale(0.94); }
+    .gem-btn.selected {
+      box-shadow: 0 0 0 3px rgba(255,224,138,0.85), 0 0 14px rgba(255,215,100,0.75);
+      transform: translateY(-2px);
+    }
+    .gem-btn:disabled { opacity: 0.42; cursor: not-allowed; }
+    .gem-white { border-color: #d7dee8 !important; }
+    .gem-blue { border-color: #1d4ed8 !important; }
+    .gem-green { border-color: #15803d !important; }
+    .gem-red { border-color: #dc2626 !important; }
+    .gem-black { border-color: #374151 !important; }
+    .gem-gold { border-color: #eab308 !important; }
+    .chip-gem-well {
+      width: 24px; height: 24px; border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #ffffff, #e8d9bd);
+      border: 1px solid rgba(0,0,0,0.18);
+      display: inline-flex; align-items: center; justify-content: center;
+      box-shadow: inset 0 1px 2px rgba(0,0,0,0.15);
+    }
+    .bank-actions { display: flex; gap: 5px; align-items: center; }
+
+    /* Always-Visible My Held Tokens HUD Bar */
+    #my-tokens-bar {
+      background: rgba(24, 14, 8, 0.94);
+      border: 1.5px solid #e6b858;
+      border-radius: 14px;
+      padding: 6px 10px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      flex-wrap: wrap;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(8px);
+    }
+    .my-tok-title {
+      font-size: 12px; font-weight: 900; color: var(--gold);
+      display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+    }
+    .my-tok-total {
+      font-size: 11px; font-weight: 900; padding: 2px 8px; border-radius: 999px;
+      background: rgba(255,255,255,0.12); color: #fff; border: 1px solid rgba(255,255,255,0.28);
+    }
+    .my-tok-total.warn { background: #b45309; border-color: #fcd34d; color: #fffbeb; }
+    .my-tok-total.over { background: #b91c1c; border-color: #fca5a5; color: #fef2f2; }
+    .my-tok-list { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
+    .my-tok-chip {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 3px 7px; border-radius: 10px;
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.22);
+      font-size: 12px; font-weight: 800; color: #fff;
+    }
+    .my-tok-num { font-size: 14px; font-weight: 900; min-width: 12px; text-align: center; }
+    .my-tok-bonus {
+      font-size: 10px; font-weight: 800; padding: 0 4px; border-radius: 4px;
+      background: rgba(240,194,94,0.22); border: 1px solid rgba(240,194,94,0.55); color: #ffe7a3;
+    }
+
+    /* Compact 2D Market Drawer (Fast Mobile/PC selection synced with 3D) */
+    #market-overlay {
+      position: fixed; top: 50px; left: 50%; transform: translateX(-50%);
+      z-index: 22;
+      width: min(920px, calc(100vw - 16px));
+      max-height: calc(100vh - 205px);
+      overflow-y: auto;
+      background: rgba(30, 17, 10, 0.86);
+      border: 1px solid var(--border-gold);
+      border-radius: 14px;
+      padding: 8px;
+      backdrop-filter: blur(6px);
+      box-shadow: var(--shadow);
+    }
+    #market-overlay.collapsed { display: none; }
+    .mkt-row-title {
+      font-size: 11px; color: var(--gold); font-weight: 800; margin: 2px 0 4px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+
+    /* Noble Tiles (photo-inspired portrait + translucent left strip + cost badges with gem SVG) */
+    .nobles-row { display: flex; gap: 7px; overflow-x: auto; padding-bottom: 5px; }
+    .noble-card {
+      position: relative;
+      flex: 0 0 auto; width: 104px; height: 96px;
+      background: #2f1b0f;
+      border: 2px solid #e0b459; border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.45);
+    }
+    .noble-card.qualify { border-color: #7dffab; box-shadow: 0 0 12px rgba(88,194,125,0.75); }
+    .noble-bg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    .noble-strip {
+      position: absolute; left: 0; top: 0; bottom: 0; width: 42px; z-index: 2;
+      background: linear-gradient(180deg, rgba(255,255,255,0.76), rgba(255,255,255,0.52));
+      backdrop-filter: blur(1px);
+      border-right: 1px solid rgba(255,255,255,0.45);
+      display: flex; flex-direction: column; justify-content: space-between; align-items: center;
+      padding: 3px 2px 4px;
+    }
+    .noble-pts {
+      font-size: 22px; font-weight: 900; line-height: 1; color: #ffffff;
+      text-shadow: 0 2px 3px rgba(0,0,0,0.85), -1px -1px 0 rgba(0,0,0,0.6), 1px -1px 0 rgba(0,0,0,0.6), -1px 1px 0 rgba(0,0,0,0.6), 1px 1px 0 rgba(0,0,0,0.6);
+    }
+    .noble-reqs { display: flex; flex-direction: column; gap: 2px; align-items: center; width: 100%; }
+    .noble-req-chip {
+      height: 18px; padding: 0 2px 0 0; border-radius: 5px;
+      background: rgba(18, 12, 8, 0.58);
+      display: inline-flex; align-items: center; gap: 2px;
+    }
+    .noble-req-num {
+      width: 16px; height: 16px; border-radius: 4px;
+      border: 1.5px solid #fff;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 10px; font-weight: 900; line-height: 1; color: #fff;
+    }
+    .noble-req-chip.c-white .noble-req-num { background: #eef2f7; color: #111827; }
+    .noble-req-chip.c-blue  .noble-req-num { background: #2563eb; }
+    .noble-req-chip.c-green .noble-req-num { background: #16a34a; }
+    .noble-req-chip.c-red   .noble-req-num { background: #dc2626; }
+    .noble-req-chip.c-black .noble-req-num { background: #1f2937; }
+    .noble-req-chip .gem-svg { width: 13px; height: 13px; }
+
+    .tier-row {
+      display: grid; grid-template-columns: 58px repeat(4, minmax(112px, 1fr));
+      gap: 5px; margin-top: 5px; overflow-x: auto;
+    }
+    .deck-card {
+      border-radius: 10px; padding: 6px 4px; text-align: center;
+      display: flex; flex-direction: column; justify-content: center; align-items: center;
+      font-size: 11px; font-weight: 800; cursor: pointer;
+      border: 1.5px solid rgba(255,255,255,0.28);
+      min-height: 76px;
+    }
+    .deck-t1 { background: linear-gradient(145deg, #1b6b3e, #0e3d23); }
+    .deck-t2 { background: linear-gradient(145deg, #9c6a12, #5c3c07); }
+    .deck-t3 { background: linear-gradient(145deg, #1e4b8f, #102a54); }
+
+    .dev-card {
+      position: relative;
+      border-radius: 10px; padding: 0;
+      color: #fff;
+      border: 2px solid #d4b886;
+      min-height: 98px;
+      display: flex; flex-direction: column; justify-content: space-between;
+      overflow: hidden;
+      background-size: cover; background-position: center;
+      cursor: pointer; transition: transform .12s, box-shadow .12s;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.45);
+    }
+    .dev-card:hover { transform: translateY(-3px); box-shadow: 0 8px 18px rgba(0,0,0,0.55); }
+    .dev-card.affordable {
+      border-color: #4ade80;
+      box-shadow: 0 0 0 2px rgba(74,222,128,0.65), 0 6px 14px rgba(0,0,0,0.5);
+    }
+    /* Real Splendor card art themes by bonus color */
+    .dev-card.b-white { background: linear-gradient(180deg, rgba(255,255,255,0.88) 0%, rgba(219,234,254,0.85) 38%, rgba(148,163,184,0.92) 72%, rgba(71,85,105,0.96) 100%); }
+    .dev-card.b-blue  { background: linear-gradient(180deg, rgba(186,230,253,0.9) 0%, rgba(96,165,250,0.82) 38%, rgba(29,78,216,0.9) 75%, rgba(23,37,84,0.96) 100%); }
+    .dev-card.b-green { background: linear-gradient(180deg, rgba(254,240,138,0.85) 0%, rgba(134,239,172,0.8) 38%, rgba(21,128,61,0.92) 74%, rgba(5,46,22,0.96) 100%); }
+    .dev-card.b-red   { background: linear-gradient(180deg, rgba(254,202,202,0.88) 0%, rgba(248,113,113,0.82) 40%, rgba(153,27,27,0.94) 76%, rgba(69,10,10,0.98) 100%); }
+    .dev-card.b-black { background: linear-gradient(180deg, rgba(253,230,138,0.72) 0%, rgba(161,98,7,0.78) 38%, rgba(68,64,60,0.92) 74%, rgba(24,24,27,0.98) 100%); }
+
+    .dev-card::after {
+      content: ''; position: absolute; inset: 0; pointer-events: none;
+      background: radial-gradient(circle at 70% 65%, rgba(255,255,255,0.12) 0%, transparent 55%),
+                  linear-gradient(135deg, transparent 58%, rgba(0,0,0,0.22) 100%);
+    }
+    .dev-top {
+      position: relative; z-index: 2;
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 3px 6px;
+      background: linear-gradient(90deg, rgba(255,255,255,0.48), rgba(255,255,255,0.22));
+      backdrop-filter: blur(2px);
+      border-bottom: 1px solid rgba(255,255,255,0.35);
+      min-height: 28px;
+    }
+    .dev-pts {
+      font-size: 20px; font-weight: 900; line-height: 1; color: #ffffff;
+      text-shadow: 0 2px 3px rgba(0,0,0,0.85), -1px -1px 0 rgba(0,0,0,0.6), 1px -1px 0 rgba(0,0,0,0.6), -1px 1px 0 rgba(0,0,0,0.6), 1px 1px 0 rgba(0,0,0,0.6);
+    }
+    .dev-bonus {
+      position: absolute; right: 6px; top: 3px; z-index: 3;
+      width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center;
+      filter: drop-shadow(0 2px 3px rgba(0,0,0,0.65));
+    }
+    .dev-costs {
+      position: relative; z-index: 2;
+      display: flex; flex-direction: column; gap: 3px;
+      padding: 4px 5px 5px;
+      align-items: flex-start;
+    }
+    .cost-chip {
+      position: relative;
+      height: 22px;
+      padding: 0 3px 0 0;
+      border-radius: 999px;
+      border: 0;
+      background: rgba(18, 12, 8, 0.55);
+      display: inline-flex; align-items: center; gap: 3px;
+      filter: drop-shadow(0 2px 3px rgba(0,0,0,0.55));
+    }
+    .cost-chip .cost-num {
+      width: 20px; height: 20px;
+      border-radius: 50%;
+      border: 1.5px solid #ffffff;
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: 900; line-height: 1;
+      color: #fff;
+      text-shadow: 0 1px 2px rgba(0,0,0,0.65);
+    }
+    .cost-chip .gem-svg { position: static; width: 17px; height: 17px; flex-shrink: 0; }
+    .cost-chip.c-white .cost-num { background: #eef2f7; color: #111827; text-shadow: none; }
+    .cost-chip.c-blue  .cost-num { background: #2563eb; }
+    .cost-chip.c-green .cost-num { background: #16a34a; }
+    .cost-chip.c-red   .cost-num { background: #dc2626; }
+    .cost-chip.c-black .cost-num { background: #1f2937; }
+    .cost-chip.c-gold  .cost-num { background: #eab308; color: #2b1a03; text-shadow: none; }
+    .gem-svg { width: 18px; height: 18px; display: inline-block; vertical-align: middle; flex-shrink: 0; }
+    .c-white { background: #eef2f7; color: #1f2937; }
+    .c-blue { background: #2563eb; }
+    .c-green { background: #16a34a; }
+    .c-red { background: #dc2626; }
+    .c-black { background: #1f2937; }
+    .c-gold { background: #eab308; color: #2b1a03; }
+
+    /* Buttons */
+    .btn {
+      border: 1px solid rgba(255,220,145,0.5);
+      border-radius: 10px;
+      padding: 8px 13px;
+      font-size: 13px; font-weight: 800;
+      cursor: pointer;
+      color: #fff6e0;
+      background: linear-gradient(145deg, #7c4d21, #4f2e12);
+      transition: transform .1s, filter .1s;
+    }
+    .btn:active { transform: scale(0.96); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary {
+      background: linear-gradient(145deg, #d99b2e, #9c650c);
+      color: #211202; border-color: #ffe299;
+    }
+    .btn-success {
+      background: linear-gradient(145deg, #2fb86a, #1b7d45);
+      border-color: #8bf5b5;
+    }
+    .btn-danger {
+      background: linear-gradient(145deg, #d95241, #992a1e);
+      border-color: #ffaaa0;
+    }
+    .btn-sm { padding: 5px 10px; font-size: 12px; border-radius: 8px; }
+
+    /* Modals */
+    .modal {
+      position: fixed; inset: 0; z-index: 60;
+      background: rgba(12, 6, 3, 0.72);
+      backdrop-filter: blur(5px);
+      display: flex; align-items: center; justify-content: center;
+      padding: 12px;
+    }
+    .modal-box {
+      width: min(460px, 100%);
+      max-height: 92vh; overflow-y: auto;
+      background: linear-gradient(165deg, #3c2315, #24130b);
+      border: 2px solid var(--border-gold);
+      border-radius: 18px;
+      padding: 18px;
+      box-shadow: 0 18px 46px rgba(0,0,0,0.65);
+    }
+    .modal-title {
+      font-size: 20px; font-weight: 900; color: var(--gold);
+      text-align: center; margin: 0 0 6px;
+    }
+    .modal-sub { font-size: 12px; color: var(--text-sub); text-align: center; margin-bottom: 12px; }
+    .tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 12px; }
+    .tab-btn {
+      padding: 8px 6px; border-radius: 10px; border: 1px solid var(--border-gold);
+      background: rgba(255,255,255,0.05); color: var(--text-sub);
+      font-size: 12px; font-weight: 800; cursor: pointer;
+    }
+    .tab-btn.active {
+      background: linear-gradient(145deg, #d99b2e, #9c650c);
+      color: #211202; border-color: #ffe299;
+    }
+    .field { margin-bottom: 10px; }
+    .field label { display: block; font-size: 12px; font-weight: 700; color: var(--gold); margin-bottom: 4px; }
+    .field input, .field select {
+      width: 100%; padding: 9px 11px; border-radius: 10px;
+      border: 1px solid var(--border-gold); background: rgba(15, 8, 4, 0.75);
+      color: var(--text-main); font-size: 14px; font-weight: 700;
+    }
+    .chip-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    .opt-chip {
+      flex: 1; text-align: center; padding: 7px 8px; border-radius: 9px;
+      border: 1px solid var(--border-gold); background: rgba(255,255,255,0.06);
+      font-size: 12px; font-weight: 800; cursor: pointer;
+    }
+    .opt-chip.active {
+      background: linear-gradient(145deg, #d99b2e, #9c650c); color: #211202; border-color: #ffe299;
+    }
+    .lobby-list {
+      background: rgba(15,8,4,0.55); border: 1px solid rgba(218,174,92,0.3);
+      border-radius: 10px; padding: 8px; margin: 8px 0; font-size: 12px;
+    }
+    .lobby-item { display: flex; justify-content: space-between; align-items: center; padding: 4px 2px; }
+    .role-badge {
+      font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 6px; margin-right: 4px;
+    }
+    .role-host { background: #eab308; color: #241403; }
+    .role-player { background: #3b82f6; color: #fff; }
+    .role-spectator { background: #06b6d4; color: #052026; }
+
+    /* Toast */
+    #toast {
+      position: fixed; top: 96px; left: 50%; transform: translateX(-50%);
+      z-index: 80; background: rgba(34, 19, 10, 0.94);
+      border: 1px solid var(--gold); color: #fff4d4;
+      padding: 8px 16px; border-radius: 999px; font-size: 13px; font-weight: 800;
+      box-shadow: var(--shadow); opacity: 0; pointer-events: none; transition: opacity .2s;
+      max-width: calc(100vw - 24px); text-align: center;
+    }
+    #toast.show { opacity: 1; }
+    #toast.err { border-color: #ff8e80; background: rgba(120, 28, 18, 0.95); }
+
+    /* Chat & Emoji Widget */
+    #social-widget {
+      position: fixed; left: 8px; bottom: 138px; z-index: 35;
+      display: none; flex-direction: column; align-items: flex-start; gap: 5px;
+    }
+    #social-widget.enabled { display: flex; }
+    #chat-panel {
+      width: min(270px, calc(100vw - 20px));
+      background: rgba(28, 16, 9, 0.92);
+      border: 1px solid var(--border-gold);
+      border-radius: 12px; overflow: hidden;
+      box-shadow: var(--shadow); display: none; flex-direction: column;
+    }
+    #chat-panel.open { display: flex; }
+    #chat-messages {
+      height: 135px; overflow-y: auto; padding: 7px; font-size: 12px;
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    .chat-line { line-height: 1.35; word-break: break-word; }
+    #chat-form { display: flex; border-top: 1px solid rgba(218,174,92,0.3); }
+    #chat-input {
+      flex: 1; border: 0; background: rgba(10,5,2,0.65); color: #fff;
+      padding: 7px 9px; font-size: 12px; outline: none;
+    }
+    .social-bar { display: flex; gap: 4px; align-items: center; }
+    .emoji-btn {
+      width: 32px; height: 32px; border-radius: 50%;
+      border: 1px solid var(--border-gold); background: rgba(34,20,12,0.88);
+      font-size: 16px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+    }
+    #chat-toggle-btn { position: relative; }
+    #unread-badge {
+      position: absolute; top: -4px; right: -4px;
+      min-width: 17px; height: 17px; border-radius: 999px;
+      background: #ef4444; color: #fff; font-size: 10px; font-weight: 900;
+      display: none; align-items: center; justify-content: center; padding: 0 4px;
+    }
+    #unread-badge.show { display: flex; }
+
+    /* Floating Emojis */
+    .floating-emoji {
+      position: fixed; bottom: 160px; z-index: 90; font-size: 34px;
+      pointer-events: none; animation: floatUp 1.9s ease-out forwards;
+    }
+    @keyframes floatUp {
+      0% { transform: translateY(0) scale(0.7); opacity: 0; }
+      15% { opacity: 1; transform: translateY(-20px) scale(1.1); }
+      100% { transform: translateY(-220px) scale(0.95); opacity: 0; }
+    }
+
+    /* Noble Visit Aurora Celebration Overlay (5s) */
+    #noble-aurora-overlay {
+      position: fixed; inset: 0; z-index: 95;
+      display: none; align-items: center; justify-content: center; flex-direction: column;
+      background: radial-gradient(circle at center, rgba(35, 18, 6, 0.58) 0%, rgba(10, 5, 2, 0.82) 100%);
+      backdrop-filter: blur(5px);
+      pointer-events: none;
+    }
+    #noble-aurora-overlay.show { display: flex; animation: nobleFadeInOut 5s ease forwards; }
+    @keyframes nobleFadeInOut {
+      0% { opacity: 0; }
+      6% { opacity: 1; }
+      90% { opacity: 1; }
+      100% { opacity: 0; }
+    }
+    .aurora-msg-top {
+      font-size: clamp(18px, 4.2vw, 28px); font-weight: 900; color: #fff6d9;
+      text-shadow: 0 3px 12px rgba(0,0,0,0.85), 0 0 18px rgba(255,214,102,0.85);
+      margin-bottom: 62px; text-align: center; padding: 0 12px;
+      animation: noblePop 0.65s cubic-bezier(.22,1.4,.36,1) both;
+    }
+    .aurora-msg-bot {
+      font-size: clamp(17px, 4vw, 26px); font-weight: 900;
+      background: linear-gradient(90deg, #ffe08a, #7dffab, #6ad7f5, #f472b6, #ffe08a);
+      background-size: 200% auto;
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      filter: drop-shadow(0 2px 8px rgba(0,0,0,0.85));
+      margin-top: 64px; text-align: center; padding: 0 12px;
+      animation: auroraTextFlow 1.8s linear infinite, noblePop 0.75s 0.12s cubic-bezier(.22,1.4,.36,1) both;
+    }
+    @keyframes auroraTextFlow {
+      0% { background-position: 0% center; }
+      100% { background-position: 200% center; }
+    }
+    @keyframes noblePop {
+      0% { transform: scale(0.45) translateY(18px); opacity: 0; }
+      100% { transform: scale(1) translateY(0); opacity: 1; }
+    }
+    .aurora-card-frame {
+      position: relative; padding: 8px; border-radius: 22px;
+      background: conic-gradient(from 0deg, #ff6b6b, #ffd93d, #6bcb77, #4d96ff, #c77dff, #ff6b6b);
+      box-shadow: 0 0 38px rgba(109, 213, 250, 0.75), 0 0 72px rgba(255, 217, 61, 0.55), 0 0 110px rgba(199, 125, 255, 0.45);
+      animation: auroraPulse 1.1s ease-in-out infinite alternate, nobleCardZoom 0.65s cubic-bezier(.2,1.35,.32,1) both;
+    }
+    @keyframes nobleCardZoom {
+      0% { transform: scale(0.3) rotate(-6deg); opacity: 0; }
+      100% { transform: scale(1.65) rotate(0deg); opacity: 1; }
+    }
+    @keyframes auroraPulse {
+      0% { filter: brightness(1) saturate(1.1); box-shadow: 0 0 30px rgba(109, 213, 250, 0.7), 0 0 60px rgba(107, 203, 119, 0.55); }
+      100% { filter: brightness(1.3) saturate(1.45); box-shadow: 0 0 48px rgba(255, 217, 61, 0.9), 0 0 95px rgba(199, 125, 255, 0.75); }
+    }
+    .aurora-card-frame::before {
+      content: ''; position: absolute; inset: -14px; border-radius: 30px; z-index: -1;
+      background: conic-gradient(from 180deg, rgba(125,255,171,0.75), rgba(106,215,245,0.75), rgba(244,114,182,0.75), rgba(255,224,138,0.75), rgba(125,255,171,0.75));
+      filter: blur(18px);
+      animation: auroraSpin 2.6s linear infinite;
+    }
+    @keyframes auroraSpin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+    /* Victory Stardust Firework Canvas */
+    #firework-canvas {
+      position: fixed; inset: 0; z-index: 65;
+      width: 100%; height: 100%;
+      pointer-events: none;
+      display: none;
+    }
+    #firework-canvas.show { display: block; }
+
+    @media (max-width: 640px) {
+      .tier-row { grid-template-columns: 48px repeat(4, minmax(96px, 1fr)); }
+      #social-widget { bottom: 162px; }
+      .p-card { flex: 1 0 135px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D Scene Container -->
+  <div id="three-wrap"></div>
+
+  <!-- Top HUD -->
+  <div id="top-hud">
+    <div class="hud-group">
+      <div id="hud-turn" class="hud-pill static">💎 3D 스플렌더</div>
+      <div id="hud-goal" class="hud-pill static">목표 15점</div>
+      <div id="hud-round" class="hud-pill static">1라운드</div>
+      <button id="hud-record" class="hud-pill" style="display:none;">📊 전적</button>
+      <div id="hud-spectate" class="hud-pill spectate-badge static" style="display:none;">👀 관전 중</div>
+    </div>
+    <div class="hud-group">
+      <button id="btn-toggle-market" class="hud-pill" title="보드 접기/펼치기">🃏 보드</button>
+      <button id="btn-reset-cam" class="hud-pill icon-btn" title="시점 초기화">🎥</button>
+      <button id="btn-rules" class="hud-pill icon-btn" title="규칙 보기">❓</button>
+      <button id="btn-sound" class="hud-pill icon-btn" title="효과음 켜기/끄기">🔊</button>
+      <button id="btn-new-game" class="hud-pill icon-btn" title="새 게임 / 로비">🏠</button>
+    </div>
+  </div>
+
+  <div id="conn-banner"></div>
+  <div id="pause-banner"></div>
+
+  <!-- Record Panel -->
+  <div id="record-panel">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <strong style="color:var(--gold);font-size:13px;">📊 온라인 승패 기록표</strong>
+      <button id="btn-reset-record" class="btn btn-sm btn-danger" style="display:none;">초기화</button>
+    </div>
+    <div id="record-panel-body"></div>
+  </div>
+
+  <!-- Interactive 2D Market Overlay (synced with 3D scene) -->
+  <div id="market-overlay">
+    <div class="mkt-row-title">
+      <span>👑 귀족 타일 (조건 달성 시 턴 종료 자동 방문 · +3점)</span>
+      <span id="last-action-text" style="color:#d7c09a;font-weight:600;max-width:52%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
+    </div>
+    <div id="nobles-row" class="nobles-row"></div>
+    <div id="tiers-wrap"></div>
+  </div>
+
+  <!-- Bottom Play Dock -->
+  <div id="play-dock">
+    <div id="players-strip"></div>
+    <div id="my-tokens-bar">
+      <div class="my-tok-title">
+        <span>💼 내 보유 토큰</span>
+        <span id="my-tok-total" class="my-tok-total">총 0 / 10개</span>
+      </div>
+      <div class="my-tok-list" id="my-tokens-list"></div>
+    </div>
+    <div id="bank-bar">
+      <div class="gem-bank-list" id="gem-bank-list"></div>
+      <div class="bank-actions">
+        <span id="sel-info" style="font-size:11px;color:var(--gold);font-weight:800;">다른 색 3개 또는 같은 색 2개(4개 이상) 선택</span>
+        <button id="btn-take-gems" class="btn btn-primary btn-sm" disabled>가져오기 확정</button>
+        <button id="btn-clear-sel" class="btn btn-sm" style="display:none;">선택 초기화</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Social (Chat & Emoji) -->
+  <div id="social-widget">
+    <div id="chat-panel">
+      <div id="chat-messages"></div>
+      <form id="chat-form">
+        <input id="chat-input" type="text" maxlength="80" placeholder="메시지 입력..." autocomplete="off" />
+        <button type="submit" class="btn btn-primary btn-sm" style="border-radius:0;">전송</button>
+      </form>
+    </div>
+    <div class="social-bar">
+      <button id="chat-toggle-btn" class="hud-pill btn-sm">💬 채팅<span id="unread-badge">0</span></button>
+      <button class="emoji-btn" data-emoji="👏">👏</button>
+      <button class="emoji-btn" data-emoji="🔥">🔥</button>
+      <button class="emoji-btn" data-emoji="😂">😂</button>
+      <button class="emoji-btn" data-emoji="😱">😱</button>
+      <button class="emoji-btn" data-emoji="🎉">🎉</button>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast"></div>
+
+  <!-- Victory Stardust Firework Canvas -->
+  <canvas id="firework-canvas"></canvas>
+
+  <!-- Noble Visit Aurora Celebration Overlay -->
+  <div id="noble-aurora-overlay">
+    <div id="aurora-msg-top" class="aurora-msg-top"></div>
+    <div id="aurora-card-frame" class="aurora-card-frame"></div>
+    <div class="aurora-msg-bot">귀족이 왔어요~ 짝짝짝!! 👏</div>
+  </div>
+
+  <!-- Start / Lobby Modal -->
+  <div id="start-modal" class="modal">
+    <div class="modal-box">
+      <h1 class="modal-title">💎 3D 스플렌더</h1>
+      <div class="modal-sub">따뜻한 원목 3D 놀이방 · 보석 상인의 전략 대결</div>
+
+      <div id="restore-box" style="display:none;margin-bottom:10px;text-align:center;">
+        <button id="btn-restore-host" class="btn btn-success" style="width:100%;">♻️ 진행 중이던 방 이어서 열기</button>
+      </div>
+
+      <div class="tabs">
+        <button class="tab-btn active" data-mode="solo">🤖 1인용 AI</button>
+        <button class="tab-btn" data-mode="local">👥 로컬 2~4인</button>
+        <button class="tab-btn" data-mode="online">🌐 온라인</button>
+      </div>
+
+      <!-- Shared Target Score -->
+      <div class="field" id="goal-field">
+        <label>목표 승점</label>
+        <div class="chip-row" id="goal-chips">
+          <div class="opt-chip" data-goal="10">10점 (빠름)</div>
+          <div class="opt-chip active" data-goal="15">15점 (공식)</div>
+          <div class="opt-chip" data-goal="20">20점 (길게)</div>
+        </div>
+      </div>
+
+      <!-- Solo / Local Panel -->
+      <div id="panel-offline">
+        <div class="field">
+          <label>내 닉네임</label>
+          <input id="offline-nick" type="text" maxlength="10" value="상인" />
+        </div>
+        <div class="field">
+          <label>총 인원</label>
+          <div class="chip-row" id="player-count-chips">
+            <div class="opt-chip active" data-cnt="2">2인</div>
+            <div class="opt-chip" data-cnt="3">3인</div>
+            <div class="opt-chip" data-cnt="4">4인</div>
+          </div>
+        </div>
+        <button id="btn-start-offline" class="btn btn-primary" style="width:100%;padding:11px;font-size:15px;">✨ 게임 시작하기</button>
+      </div>
+
+      <!-- Online Panel -->
+      <div id="panel-online" style="display:none;">
+        <div class="tabs">
+          <button class="tab-btn active" data-otab="host">🏠 방 만들기</button>
+          <button class="tab-btn" data-otab="join">🚪 방 참여</button>
+          <button class="tab-btn" data-otab="spec">👀 관전하기</button>
+        </div>
+
+        <div class="field">
+          <label>닉네임</label>
+          <input id="online-nick" type="text" maxlength="10" placeholder="닉네임 입력" value="플레이어" />
+        </div>
+
+        <!-- Host Tab -->
+        <div id="otab-host">
+          <div class="field">
+            <label>최대 인원</label>
+            <div class="chip-row" id="online-max-chips">
+              <div class="opt-chip" data-max="2">2인</div>
+              <div class="opt-chip" data-max="3">3인</div>
+              <div class="opt-chip active" data-max="4">4인</div>
+            </div>
+          </div>
+          <div class="field" style="display:flex;align-items:center;gap:8px;">
+            <input id="chk-ai-fill" type="checkbox" checked style="width:auto;" />
+            <label for="chk-ai-fill" style="margin:0;cursor:pointer;">빈 자리는 AI로 채워 시작하기</label>
+          </div>
+          <button id="btn-create-room" class="btn btn-primary" style="width:100%;">🏠 방 생성하기</button>
+          <div id="host-room-info" style="display:none;margin-top:10px;">
+            <div style="text-align:center;font-size:13px;">
+              방 번호: <strong id="host-room-code" style="font-size:20px;color:var(--gold);letter-spacing:3px;">----</strong>
+            </div>
+            <div style="display:flex;gap:6px;margin-top:6px;">
+              <button id="btn-copy-invite" class="btn btn-sm" style="flex:1;">🔗 대결 초대 링크</button>
+              <button id="btn-copy-spectate" class="btn btn-sm" style="flex:1;">👀 관전 링크</button>
+            </div>
+            <div id="host-lobby-list" class="lobby-list"></div>
+            <button id="btn-host-start" class="btn btn-success" style="width:100%;margin-top:6px;">💎 대결 시작하기</button>
+          </div>
+        </div>
+
+        <!-- Join Tab -->
+        <div id="otab-join" style="display:none;">
+          <div class="field">
+            <label>4자리 방 번호</label>
+            <input id="join-room-code" type="text" maxlength="4" inputmode="numeric" placeholder="예: 1234" />
+          </div>
+          <button id="btn-join-room" class="btn btn-primary" style="width:100%;">🚪 방 입장하기</button>
+          <div id="join-status" style="font-size:12px;color:var(--text-sub);margin-top:8px;text-align:center;"></div>
+        </div>
+
+        <!-- Spectate Tab -->
+        <div id="otab-spec" style="display:none;">
+          <div class="field">
+            <label>4자리 방 번호</label>
+            <input id="spec-room-code" type="text" maxlength="4" inputmode="numeric" placeholder="예: 1234" />
+          </div>
+          <button id="btn-spec-room" class="btn btn-primary" style="width:100%;">👀 관전 입장하기</button>
+          <div id="spec-status" style="font-size:12px;color:var(--text-sub);margin-top:8px;text-align:center;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Card Detail / Action Modal -->
+  <div id="card-modal" class="modal hidden">
+    <div class="modal-box" style="width:min(340px,100%);">
+      <h2 id="card-modal-title" class="modal-title">발전 카드</h2>
+      <div id="card-modal-body" style="text-align:center;margin:10px 0;"></div>
+      <div id="card-modal-msg" style="font-size:12px;text-align:center;color:#ffd580;margin-bottom:10px;"></div>
+      <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+        <button id="btn-card-buy" class="btn btn-success">💎 구매하기</button>
+        <button id="btn-card-reserve" class="btn btn-primary">📌 찜하기 (+황금)</button>
+        <button id="btn-card-close" class="btn">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Discard Tokens Modal (> 10 tokens) -->
+  <div id="discard-modal" class="modal hidden">
+    <div class="modal-box" style="width:min(360px,100%);">
+      <h2 class="modal-title">보석 버리기</h2>
+      <div id="discard-sub" class="modal-sub">토큰은 최대 10개까지만 가질 수 있습니다.</div>
+      <div id="discard-list" class="gem-bank-list" style="justify-content:center;margin:12px 0;"></div>
+    </div>
+  </div>
+
+  <!-- Noble Choice Modal -->
+  <div id="noble-modal" class="modal hidden">
+    <div class="modal-box" style="width:min(380px,100%);">
+      <h2 class="modal-title">👑 귀족 선택</h2>
+      <div class="modal-sub">여러 귀족의 조건을 동시에 달성했습니다. 한 분을 선택하세요.</div>
+      <div id="noble-choice-list" style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;"></div>
+    </div>
+  </div>
+
+  <!-- Rules Modal -->
+  <div id="rules-modal" class="modal hidden">
+    <div class="modal-box">
+      <h2 class="modal-title">📜 스플렌더 규칙</h2>
+      <div style="font-size:13px;line-height:1.6;color:var(--text-main);">
+        <p><strong>목표:</strong> 가장 먼저 목표 승점(기본 15점)에 도달하세요. 누군가 도달하면 해당 라운드의 마지막 사람까지 턴을 마친 뒤 최고 득점자가 승리합니다. (동점 시 구매한 카드 수가 적은 사람 승)</p>
+        <p><strong>내 차례 행동 (택 1):</strong></p>
+        <ul style="padding-left:18px;margin:6px 0;">
+          <li>서로 다른 색 보석 <strong>3개</strong> 가져오기 (황금 제외)</li>
+          <li>같은 색 보석 <strong>2개</strong> 가져오기 (은행에 <strong>4개 이상</strong> 있을 때만 가능)</li>
+          <li>공개 카드 또는 덱 맨 위 카드 <strong>1장 찜하기</strong> + 황금 1개 (최대 3장)</li>
+          <li>공개 카드 또는 찜한 카드 <strong>1장 구매하기</strong> (보너스 할인 자동 적용, 부족분은 황금 조커)</li>
+        </ul>
+        <p><strong>귀족 타일:</strong> 필요한 보너스 카드 개수를 모으면 턴 종료 시 자동 방문해 <strong>+3점</strong>을 줍니다.</p>
+        <p><strong>토큰 제한:</strong> 턴 종료 시 최대 <strong>10개</strong>까지 보유할 수 있습니다.</p>
+      </div>
+      <div style="text-align:center;margin-top:12px;">
+        <button id="btn-rules-close" class="btn btn-primary">확인</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Result Modal -->
+  <div id="result-modal" class="modal hidden">
+    <div class="modal-box">
+      <h2 id="result-title" class="modal-title">🏆 게임 종료</h2>
+      <div id="result-sub" class="modal-sub"></div>
+      <div id="result-standings" style="font-size:13px;margin:10px 0;"></div>
+      <div id="result-record" style="display:none;margin-top:10px;"></div>
+      <div style="display:flex;gap:8px;justify-content:center;margin-top:14px;">
+        <button id="btn-rematch" class="btn btn-primary">🔄 다시 대결하기</button>
+        <button id="btn-result-lobby" class="btn">🏠 로비로</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* =========================================================================
+     * 1. Constants, Gem Palette, 90 Official Balanced Cards & 10 Noble Tiles
+     * ========================================================================= */
+    const COLORS = ['white', 'blue', 'green', 'red', 'black'];
+    const ALL_GEMS = ['white', 'blue', 'green', 'red', 'black', 'gold'];
+    const GEM_META = {
+      white: { name: '다이아', short: '흰', hex: 0xeef3f9, css: '#eef3f9', cls: 'gem-white', ccls: 'c-white' },
+      blue:  { name: '사파이어', short: '파', hex: 0x2563eb, css: '#2563eb', cls: 'gem-blue', ccls: 'c-blue' },
+      green: { name: '에메랄드', short: '초', hex: 0x16a34a, css: '#16a34a', cls: 'gem-green', ccls: 'c-green' },
+      red:   { name: '루비', short: '빨', hex: 0xdc2626, css: '#dc2626', cls: 'gem-red', ccls: 'c-red' },
+      black: { name: '오닉스', short: '검', hex: 0x2b2f38, css: '#2b2f38', cls: 'gem-black', ccls: 'c-black' },
+      gold:  { name: '황금', short: '금', hex: 0xeab308, css: '#eab308', cls: 'gem-gold', ccls: 'c-gold' }
+    };
+
+    // Real gem-cut inline SVG icons (Diamond, Sapphire, Emerald, Ruby, Onyx, Gold)
+    function gemSVG(color, size = 18) {
+      const s = `width="${size}" height="${size}" class="gem-svg" viewBox="0 0 24 24" aria-hidden="true"`;
+      if (color === 'white') {
+        return `<svg ${s}><polygon points="12,2 21,9 12,22 3,9" fill="#f1f5f9" stroke="#64748b" stroke-width="1.3"/><polygon points="12,2 16.5,9 12,22 7.5,9" fill="#dbeafe" opacity="0.8"/><polygon points="12,2 16.5,9 7.5,9" fill="#ffffff"/><line x1="3" y1="9" x2="21" y2="9" stroke="#94a3b8" stroke-width="1"/></svg>`;
+      }
+      if (color === 'blue') {
+        return `<svg ${s}><ellipse cx="12" cy="12" rx="8.5" ry="10" fill="#1d4ed8" stroke="#1e3a8a" stroke-width="1.3"/><polygon points="12,4 17.5,12 12,20 6.5,12" fill="#3b82f6" opacity="0.9"/><polygon points="12,5.5 14.5,10 12,12 9.5,10" fill="#bfdbfe" opacity="0.85"/></svg>`;
+      }
+      if (color === 'green') {
+        return `<svg ${s}><polygon points="7,2 17,2 21,6 21,18 17,22 7,22 3,18 3,6" fill="#15803d" stroke="#052e16" stroke-width="1.3"/><polygon points="8.5,5 15.5,5 18,7.5 18,16.5 15.5,19 8.5,19 6,16.5 6,7.5" fill="#22c55e"/><polygon points="8.5,5 15.5,5 14,8.5 10,8.5" fill="#bbf7d0" opacity="0.85"/></svg>`;
+      }
+      if (color === 'red') {
+        return `<svg ${s}><polygon points="12,2 20,7 21,14 12,22 3,14 4,7" fill="#b91c1c" stroke="#7f1d1d" stroke-width="1.3"/><polygon points="12,4.5 17.5,8.5 12,19 6.5,8.5" fill="#ef4444"/><polygon points="12,4.5 15,8 9,8" fill="#fecaca" opacity="0.85"/></svg>`;
+      }
+      if (color === 'black') {
+        return `<svg ${s}><polygon points="12,2 20.5,7 20.5,17 12,22 3.5,17 3.5,7" fill="#1f2937" stroke="#9ca3af" stroke-width="1.3"/><polygon points="12,5 17.5,8.5 17.5,15.5 12,19 6.5,15.5 6.5,8.5" fill="#374151"/><polygon points="12,5 16.5,8 12,11 7.5,8" fill="#9ca3af" opacity="0.55"/></svg>`;
+      }
+      return `<svg ${s}><circle cx="12" cy="12" r="9.5" fill="#eab308" stroke="#854d0e" stroke-width="1.4"/><circle cx="12" cy="12" r="6.8" fill="#facc15" stroke="#ca8a04" stroke-width="1"/><polygon points="12,6.5 13.7,10.2 17.5,10.6 14.6,13.2 15.5,17 12,15 8.5,17 9.4,13.2 6.5,10.6 10.3,10.2" fill="#fef08a"/></svg>`;
+    }
+
+    // Renaissance Noble Portrait Themes (matches the physical Splendor tiles)
+    const NOBLE_THEMES = {
+      n1:  { bg1: '#c7b8a1', bg2: '#5c4b3b', robe: '#1f2937', trim: '#e2e8f0', skin: '#f1c7a6', hair: '#5a3a22', hat: 'ruff' },
+      n2:  { bg1: '#a3b8c8', bg2: '#485966', robe: '#1e293b', trim: '#eab308', skin: '#e8b994', hair: '#2b1e16', hat: 'hood' },
+      n3:  { bg1: '#d9d2c5', bg2: '#6b7280', robe: '#475569', trim: '#cbd5e1', skin: '#edc2a0', hair: '#3b2514', hat: 'crown' },
+      n4:  { bg1: '#e6e9ef', bg2: '#94a3b8', robe: '#7c2d12', trim: '#f8fafc', skin: '#eec4a5', hair: '#d4d4d8', hat: 'turban' },
+      n5:  { bg1: '#cbd5e1', bg2: '#7f1d1d', robe: '#18181b', trim: '#dc2626', skin: '#eab896', hair: '#1c1917', hat: 'none' },
+      n6:  { bg1: '#b91c1c', bg2: '#450a0a', robe: '#7f1d1d', trim: '#facc15', skin: '#e5b28e', hair: '#3a2417', hat: 'beret' },
+      n7:  { bg1: '#a8b6bf', bg2: '#334155', robe: '#14532d', trim: '#e5e7eb', skin: '#f0c5a3', hair: '#4a2f1d', hat: 'crown' },
+      n8:  { bg1: '#fde68a', bg2: '#78350f', robe: '#451a03', trim: '#f59e0b', skin: '#e6b692', hair: '#291c14', hat: 'beret' },
+      n9:  { bg1: '#d1d5db', bg2: '#374151', robe: '#7f1d1d', trim: '#facc15', skin: '#ebb998', hair: '#1f1612', hat: 'turban' },
+      n10: { bg1: '#e2e8f0', bg2: '#475569', robe: '#0f172a', trim: '#cbd5e1', skin: '#f1c7a6', hair: '#52341f', hat: 'ruff' }
+    };
+
+    function noblePortraitSVG(id) {
+      const t = NOBLE_THEMES[id] || NOBLE_THEMES.n1;
+      let headDecor = '';
+      if (t.hat === 'beret') {
+        headDecor = `<ellipse cx="66" cy="24" rx="22" ry="9" fill="#1c1917"/><path d="M46 27 Q66 10 86 27" fill="#292524"/>`;
+      } else if (t.hat === 'turban') {
+        headDecor = `<ellipse cx="66" cy="25" rx="21" ry="13" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/><path d="M47 26 Q66 15 85 26" fill="none" stroke="#94a3b8" stroke-width="1.5"/>`;
+      } else if (t.hat === 'crown') {
+        headDecor = `<path d="M48 27 L52 14 L60 22 L66 12 L72 22 L80 14 L84 27 Z" fill="#facc15" stroke="#854d0e" stroke-width="1.2"/>`;
+      } else if (t.hat === 'hood') {
+        headDecor = `<path d="M43 52 Q43 12 66 12 Q89 12 89 52 L80 52 Q78 24 66 24 Q54 24 52 52 Z" fill="#1f2937"/>`;
+      }
+      const collar = t.hat === 'ruff'
+        ? `<ellipse cx="66" cy="58" rx="18" ry="6" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>`
+        : `<path d="M52 56 L66 64 L80 56" fill="none" stroke="${t.trim}" stroke-width="4" stroke-linecap="round"/>`;
+      return `<svg class="noble-bg" viewBox="0 0 104 96" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <defs><linearGradient id="nbg_${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${t.bg1}"/><stop offset="100%" stop-color="${t.bg2}"/></linearGradient></defs>
+        <rect width="104" height="96" fill="url(#nbg_${id})"/>
+        <path d="M28 96 Q32 60 66 56 Q100 60 104 96 Z" fill="${t.robe}"/>
+        <path d="M52 58 Q66 78 80 58" fill="none" stroke="${t.trim}" stroke-width="3" opacity="0.9"/>
+        ${collar}
+        <ellipse cx="66" cy="36" rx="18" ry="20" fill="${t.hair}"/>
+        <ellipse cx="66" cy="38" rx="14" ry="17" fill="${t.skin}"/>
+        ${headDecor}
+        <circle cx="61" cy="37" r="1.8" fill="#1f1612"/>
+        <circle cx="71" cy="37" r="1.8" fill="#1f1612"/>
+        <path d="M62 46 Q66 49 70 46" fill="none" stroke="#7c2d12" stroke-width="1.4" stroke-linecap="round"/>
+      </svg>`;
+    }
+
+    // Card generator helper: rotates cost patterns across the 5 bonus colors
+    function makeDeckByPatterns(tier, patterns) {
+      const list = [];
+      let seq = 1;
+      for (let i = 0; i < 5; i++) {
+        for (const [pts, c0, c1, c2, c3, c4] of patterns) {
+          const vals = [c0, c1, c2, c3, c4];
+          const cost = {};
+          for (let k = 0; k < 5; k++) {
+            const v = vals[k];
+            if (v > 0) cost[COLORS[(i + k) % 5]] = v;
+          }
+          list.push({ id: `t${tier}_${seq++}`, tier, bonus: COLORS[i], pts, cost });
+        }
+      }
+      return list;
+    }
+
+    // 40 Lv.1 cards (8 patterns * 5 colors)
+    const BASE_T1 = makeDeckByPatterns(1, [
+      [0, 0, 1, 1, 1, 1],
+      [0, 0, 1, 2, 1, 1],
+      [0, 0, 2, 2, 0, 1],
+      [0, 0, 0, 2, 1, 0],
+      [0, 0, 3, 0, 0, 0],
+      [0, 0, 0, 0, 2, 2],
+      [0, 1, 0, 0, 0, 3],
+      [1, 0, 0, 4, 0, 0]
+    ]);
+    // 30 Lv.2 cards (6 patterns * 5 colors)
+    const BASE_T2 = makeDeckByPatterns(2, [
+      [1, 0, 3, 2, 2, 0],
+      [1, 2, 0, 3, 0, 2],
+      [2, 0, 1, 4, 2, 0],
+      [2, 0, 0, 0, 5, 0],
+      [2, 3, 0, 0, 0, 5],
+      [3, 6, 0, 0, 0, 0]
+    ]);
+    // 20 Lv.3 cards (4 patterns * 5 colors)
+    const BASE_T3 = makeDeckByPatterns(3, [
+      [3, 0, 3, 3, 5, 3],
+      [4, 7, 0, 0, 0, 0],
+      [4, 3, 0, 0, 3, 6],
+      [5, 7, 3, 0, 0, 0]
+    ]);
+
+    const BASE_NOBLES = [
+      { id: 'n1', pts: 3, req: { white: 3, blue: 3, black: 3 } },
+      { id: 'n2', pts: 3, req: { blue: 3, green: 3, red: 3 } },
+      { id: 'n3', pts: 3, req: { white: 3, green: 3, red: 3 } },
+      { id: 'n4', pts: 3, req: { white: 3, blue: 3, green: 3 } },
+      { id: 'n5', pts: 3, req: { red: 3, black: 3, white: 3 } },
+      { id: 'n6', pts: 3, req: { white: 4, blue: 4 } },
+      { id: 'n7', pts: 3, req: { blue: 4, green: 4 } },
+      { id: 'n8', pts: 3, req: { green: 4, red: 4 } },
+      { id: 'n9', pts: 3, req: { red: 4, black: 4 } },
+      { id: 'n10', pts: 3, req: { black: 4, white: 4 } }
+    ];
+
+    /* =========================================================================
+     * 2. Web Audio Procedural Sound Effects
+     * ========================================================================= */
+    const SoundFX = (() => {
+      let ctx = null, muted = false;
+      function ensure() {
+        if (muted) return null;
+        if (!ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return null;
+          ctx = new AC();
+        }
+        if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+        return ctx;
+      }
+      function tone(freq, dur, type = 'sine', gain = 0.09, delay = 0) {
+        const c = ensure(); if (!c) return;
+        const t = c.currentTime + delay;
+        const o = c.createOscillator(), g = c.createGain();
+        o.type = type; o.frequency.setValueAtTime(freq, t);
+        g.gain.setValueAtTime(gain, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        o.connect(g); g.connect(c.destination);
+        o.start(t); o.stop(t + dur);
+      }
+      return {
+        toggleMute() { muted = !muted; return muted; },
+        isMuted() { return muted; },
+        gem() { tone(880, 0.09, 'triangle', 0.08); tone(1320, 0.11, 'sine', 0.05, 0.04); },
+        card() { tone(320, 0.07, 'triangle', 0.07); tone(460, 0.08, 'triangle', 0.05, 0.03); },
+        buy() { tone(523, 0.11, 'triangle', 0.09); tone(659, 0.13, 'triangle', 0.09, 0.06); tone(784, 0.22, 'sine', 0.09, 0.12); },
+        noble() { [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.25, 'triangle', 0.09, i * 0.08)); },
+        applause() {
+          const c = ensure(); if (!c) return;
+          const now = c.currentTime;
+          // Create multiple staggered short filtered-noise bursts to sound like rhythmic clapping
+          const clapTimes = [0.05, 0.2, 0.34, 0.48, 0.62, 0.78, 0.94, 1.12, 1.28, 1.46, 1.65, 1.85, 2.08];
+          clapTimes.forEach((delay, idx) => {
+            const len = Math.floor(c.sampleRate * 0.09);
+            const buf = c.createBuffer(1, len, c.sampleRate);
+            const data = buf.getChannelData(0);
+            for (let i = 0; i < len; i++) {
+              data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (c.sampleRate * 0.018));
+            }
+            const src = c.createBufferSource();
+            src.buffer = buf;
+            const filter = c.createBiquadFilter();
+            filter.type = 'bandpass';
+            filter.frequency.value = 1100 + (idx % 3) * 280;
+            filter.Q.value = 1.4;
+            const gain = c.createGain();
+            gain.gain.setValueAtTime(0.28, now + delay);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.085);
+            src.connect(filter);
+            filter.connect(gain);
+            gain.connect(c.destination);
+            src.start(now + delay);
+          });
+        },
+        chat() { tone(660, 0.07, 'sine', 0.05); },
+        win() { [523, 659, 784, 1046, 1318].forEach((f, i) => tone(f, 0.35, 'triangle', 0.1, i * 0.09)); }
+      };
+    })();
+
+    /* =========================================================================
+     * 3. Helpers & State
+     * ========================================================================= */
+    const escapeHtml = s => String(s || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+    const clone = o => JSON.parse(JSON.stringify(o));
+    const shuffle = arr => {
+      const a = arr.slice();
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    };
+
+    let appMode = 'solo';
+    let gameState = null;
+    let selectedModeTab = 'solo';
+    let selectedOnlineTab = 'host';
+    let selectedGoal = 15;
+    let selectedPlayerCount = 2;
+    let selectedOnlineMax = 4;
+    let selectedGems = [];
+    let modalCardRef = null;
+    let myPlayerIndex = 0;
+    let lastView = null;
+    let aiTimer = null;
+    let pauseDeadline = 0, pauseName = '';
+    let chatOpen = false;
+    let toastTimer = null;
+    let nobleAuroraTimer = null;
+    let lastNobleSeqShown = 0;
+
+    function showNobleAurora(playerName, noble) {
+      const ov = document.getElementById('noble-aurora-overlay');
+      if (!ov || !noble) return;
+      document.getElementById('aurora-msg-top').textContent = `👑 ${playerName} 님이 귀족카드를 방문하십니다.`;
+      document.getElementById('aurora-card-frame').innerHTML = renderNobleTileHTML(noble, true);
+      ov.classList.remove('show');
+      void ov.offsetWidth; // restart CSS animation cleanly
+      ov.classList.add('show');
+      SoundFX.applause();
+      clearTimeout(nobleAuroraTimer);
+      nobleAuroraTimer = setTimeout(() => ov.classList.remove('show'), 5000);
+    }
+
+    function showToast(msg, isErr = false) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.toggle('err', isErr);
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2300);
+    }
+
+    function totalTokens(p) {
+      return ALL_GEMS.reduce((s, g) => s + (p.tokens[g] || 0), 0);
+    }
+
+    function calcPayment(p, card) {
+      const pay = { white: 0, blue: 0, green: 0, red: 0, black: 0, gold: 0 };
+      let goldNeed = 0;
+      for (const c of COLORS) {
+        const req = card.cost[c] || 0;
+        const disc = p.bonuses[c] || 0;
+        const need = Math.max(0, req - disc);
+        const useColor = Math.min(need, p.tokens[c] || 0);
+        pay[c] = useColor;
+        goldNeed += (need - useColor);
+      }
+      if (goldNeed > (p.tokens.gold || 0)) return { ok: false, pay, goldNeed };
+      pay.gold = goldNeed;
+      return { ok: true, pay, goldNeed };
+    }
+
+    function canAffordNoble(p, noble) {
+      for (const c of COLORS) {
+        if ((p.bonuses[c] || 0) < (noble.req[c] || 0)) return false;
+      }
+      return true;
+    }
+
+    function createInitialState(playerConfigs, targetScore = 15) {
+      const n = playerConfigs.length;
+      const gemCount = n === 2 ? 4 : (n === 3 ? 5 : 7);
+      const bank = { white: gemCount, blue: gemCount, green: gemCount, red: gemCount, black: gemCount, gold: 5 };
+      const d1 = shuffle(clone(BASE_T1));
+      const d2 = shuffle(clone(BASE_T2));
+      const d3 = shuffle(clone(BASE_T3));
+      const nobles = shuffle(clone(BASE_NOBLES)).slice(0, n + 1);
+      const players = playerConfigs.map((cfg, idx) => ({
+        index: idx,
+        name: cfg.name,
+        isAI: !!cfg.isAI,
+        score: 0,
+        tokens: { white: 0, blue: 0, green: 0, red: 0, black: 0, gold: 0 },
+        bonuses: { white: 0, blue: 0, green: 0, red: 0, black: 0 },
+        purchased: [],
+        reserved: [],
+        nobles: []
+      }));
+      return {
+        targetScore,
+        round: 1,
+        turn: 0,
+        finalRound: false,
+        winnerIndex: null,
+        winReason: '',
+        phase: 'play',
+        pendingNobles: [],
+        lastAction: '게임이 시작되었습니다!',
+        lastNobleVisit: null,
+        bank,
+        decks: { 1: d1, 2: d2, 3: d3 },
+        market: {
+          1: [d1.pop(), d1.pop(), d1.pop(), d1.pop()],
+          2: [d2.pop(), d2.pop(), d2.pop(), d2.pop()],
+          3: [d3.pop(), d3.pop(), d3.pop(), d3.pop()]
+        },
+        nobles,
+        players
+      };
+    }
+
+    function isGamePaused() {
+      return appMode === 'online-host' ? Net.hasDisconnected() : pauseDeadline > Date.now();
+    }
+
+    /* =========================================================================
+     * 4. Game Logic (Authoritative on Host / Local)
+     * ========================================================================= */
+    function isValidGemSelection(gems, bank) {
+      if (!gems.length) return false;
+      if (gems.includes('gold')) return false;
+      if (gems.length === 2) {
+        return gems[0] === gems[1] && (bank[gems[0]] || 0) >= 4;
+      }
+      if (gems.length === 3) {
+        const unique = new Set(gems);
+        if (unique.size !== 3) return false;
+        return gems.every(g => (bank[g] || 0) >= 1);
+      }
+      return false;
+    }
+
+    function finishTurnOrPrompt(st) {
+      const p = st.players[st.turn];
+      if (totalTokens(p) > 10) {
+        st.phase = 'discard';
+        return;
+      }
+      const qualifies = st.nobles.filter(n => canAffordNoble(p, n));
+      if (qualifies.length === 1) {
+        grantNoble(st, p, qualifies[0].id);
+      } else if (qualifies.length > 1) {
+        if (p.isAI) {
+          grantNoble(st, p, qualifies[0].id);
+        } else {
+          st.phase = 'noble';
+          st.pendingNobles = qualifies.map(n => n.id);
+          return;
+        }
+      }
+      advanceTurn(st);
+    }
+
+    function grantNoble(st, p, nobleId) {
+      const idx = st.nobles.findIndex(n => n.id === nobleId);
+      if (idx === -1) return;
+      const noble = st.nobles.splice(idx, 1)[0];
+      p.nobles.push(noble);
+      p.score += noble.pts;
+      st.lastAction = `👑 ${p.name}님에게 귀족 방문! (+3점)`;
+      st.lastNobleVisit = { seq: Date.now() + Math.random(), playerName: p.name, noble: clone(noble) };
+      SoundFX.noble();
+    }
+
+    function advanceTurn(st) {
+      st.phase = 'play';
+      st.pendingNobles = [];
+      const curP = st.players[st.turn];
+      if (curP.score >= st.targetScore && !st.finalRound) {
+        st.finalRound = true;
+        showToast(`🔥 ${curP.name}님 ${st.targetScore}점 달성! 마지막 라운드 진행!`);
+      }
+      const next = (st.turn + 1) % st.players.length;
+      if (next === 0) {
+        if (st.finalRound) {
+          concludeGame(st);
+          return;
+        }
+        st.round++;
+      }
+      st.turn = next;
+    }
+
+    function concludeGame(st) {
+      st.phase = 'over';
+      const sorted = st.players.slice().sort((a, b) => {
+        if (b.score !== a.score) return b.score - a.score;
+        return a.purchased.length - b.purchased.length;
+      });
+      const win = sorted[0];
+      st.winnerIndex = win.index;
+      st.winReason = `${win.score}점 달성 (카드 ${win.purchased.length}장)`;
+      st.lastAction = `🏆 ${win.name}님 최종 우승! (${st.winReason})`;
+      if (appMode === 'online-host') Net.recordWin(win.index);
+      SoundFX.win();
+    }
+
+    function processTakeGems(playerIdx, gems) {
+      const st = gameState;
+      if (!st || st.winnerIndex !== null || isGamePaused()) return false;
+      if (st.phase !== 'play' || st.turn !== playerIdx) return false;
+      if (!isValidGemSelection(gems, st.bank)) {
+        showToast('선택한 보석 조합이 규칙에 맞지 않습니다.', true);
+        return false;
+      }
+      const p = st.players[playerIdx];
+      gems.forEach(g => { st.bank[g]--; p.tokens[g]++; });
+      const label = gems.map(g => GEM_META[g].name).join(', ');
+      st.lastAction = `💎 ${p.name}: 보석 획득 (${label})`;
+      SoundFX.gem();
+      selectedGems = [];
+      finishTurnOrPrompt(st);
+      syncAndRender();
+      return true;
+    }
+
+    function processReserveCard(playerIdx, payload) {
+      const st = gameState;
+      if (!st || st.winnerIndex !== null || isGamePaused()) return false;
+      if (st.phase !== 'play' || st.turn !== playerIdx) return false;
+      const p = st.players[playerIdx];
+      if (p.reserved.length >= 3) {
+        showToast('찜한 카드는 최대 3장까지만 가능합니다.', true);
+        return false;
+      }
+      let card = null;
+      if (payload.source === 'market') {
+        const tier = payload.tier, idx = payload.index;
+        card = st.market[tier][idx];
+        if (!card) return false;
+        st.market[tier][idx] = st.decks[tier].length > 0 ? st.decks[tier].pop() : null;
+      } else if (payload.source === 'deck') {
+        const tier = payload.tier;
+        if (!st.decks[tier].length) return false;
+        card = st.decks[tier].pop();
+      } else return false;
+      p.reserved.push(card);
+      let gotGold = false;
+      if (st.bank.gold > 0) {
+        st.bank.gold--;
+        p.tokens.gold++;
+        gotGold = true;
+      }
+      st.lastAction = `📌 ${p.name}: Lv.${card.tier} 카드 찜하기${gotGold ? ' (+황금)' : ''}`;
+      SoundFX.card();
+      finishTurnOrPrompt(st);
+      syncAndRender();
+      return true;
+    }
+
+    function processBuyCard(playerIdx, payload) {
+      const st = gameState;
+      if (!st || st.winnerIndex !== null || isGamePaused()) return false;
+      if (st.phase !== 'play' || st.turn !== playerIdx) return false;
+      const p = st.players[playerIdx];
+      let card = null;
+      if (payload.source === 'market') {
+        card = st.market[payload.tier][payload.index];
+      } else if (payload.source === 'reserved') {
+        card = p.reserved[payload.index];
+      }
+      if (!card) return false;
+      const res = calcPayment(p, card);
+      if (!res.ok) {
+        showToast(`보석이 부족합니다 (황금 ${res.goldNeed}개 필요)`, true);
+        return false;
+      }
+      for (const g of ALL_GEMS) {
+        if (res.pay[g] > 0) {
+          p.tokens[g] -= res.pay[g];
+          st.bank[g] += res.pay[g];
+        }
+      }
+      if (payload.source === 'market') {
+        st.market[payload.tier][payload.index] = st.decks[payload.tier].length > 0 ? st.decks[payload.tier].pop() : null;
+      } else {
+        p.reserved.splice(payload.index, 1);
+      }
+      p.purchased.push(card);
+      p.bonuses[card.bonus] = (p.bonuses[card.bonus] || 0) + 1;
+      p.score += card.pts;
+      st.lastAction = `✨ ${p.name}: Lv.${card.tier} ${GEM_META[card.bonus].name} 카드 구매 (+${card.pts}점)`;
+      SoundFX.buy();
+      finishTurnOrPrompt(st);
+      syncAndRender();
+      return true;
+    }
+
+    function processDiscardGem(playerIdx, gem) {
+      const st = gameState;
+      if (!st || st.phase !== 'discard' || st.turn !== playerIdx || isGamePaused()) return false;
+      const p = st.players[playerIdx];
+      if ((p.tokens[gem] || 0) <= 0) return false;
+      p.tokens[gem]--;
+      st.bank[gem]++;
+      if (totalTokens(p) <= 10) {
+        finishTurnOrPrompt(st);
+      }
+      syncAndRender();
+      return true;
+    }
+
+    function processChooseNoble(playerIdx, nobleId) {
+      const st = gameState;
+      if (!st || st.phase !== 'noble' || st.turn !== playerIdx || isGamePaused()) return false;
+      if (!st.pendingNobles.includes(nobleId)) return false;
+      const p = st.players[playerIdx];
+      grantNoble(st, p, nobleId);
+      advanceTurn(st);
+      syncAndRender();
+      return true;
+    }
+
+    /* =========================================================================
+     * 5. Smart Heuristic AI
+     * ========================================================================= */
+    function runAITurn() {
+      const st = gameState;
+      if (!st || st.winnerIndex !== null || isGamePaused()) return;
+      const p = st.players[st.turn];
+      if (!p || !p.isAI) return;
+
+      if (st.phase === 'discard') {
+        const order = ALL_GEMS.slice().sort((a, b) => (a === 'gold' ? 1 : b === 'gold' ? -1 : p.tokens[b] - p.tokens[a]));
+        const g = order.find(k => p.tokens[k] > 0);
+        if (g) processDiscardGem(p.index, g);
+        return;
+      }
+      if (st.phase === 'noble') {
+        processChooseNoble(p.index, st.pendingNobles[0]);
+        return;
+      }
+
+      const candidates = [];
+      p.reserved.forEach((c, idx) => {
+        if (calcPayment(p, c).ok) candidates.push({ source: 'reserved', index: idx, card: c });
+      });
+      [3, 2, 1].forEach(tier => {
+        st.market[tier].forEach((c, idx) => {
+          if (c && calcPayment(p, c).ok) candidates.push({ source: 'market', tier, index: idx, card: c });
+        });
+      });
+      if (candidates.length > 0) {
+        candidates.sort((a, b) => {
+          const sa = a.card.pts * 10 + (a.source === 'reserved' ? 2 : 0) + (a.card.tier * 1.5);
+          const sb = b.card.pts * 10 + (b.source === 'reserved' ? 2 : 0) + (b.card.tier * 1.5);
+          return sb - sa;
+        });
+        processBuyCard(p.index, candidates[0]);
+        return;
+      }
+
+      const needed = { white: 0, blue: 0, green: 0, red: 0, black: 0 };
+      [1, 2, 3].forEach(tier => {
+        st.market[tier].forEach(c => {
+          if (!c) return;
+          const weight = 1 + c.pts * 0.6;
+          for (const col of COLORS) {
+            const gap = Math.max(0, (c.cost[col] || 0) - (p.bonuses[col] || 0) - (p.tokens[col] || 0));
+            needed[col] += gap * weight;
+          }
+        });
+      });
+      const avail = COLORS.filter(c => st.bank[c] > 0).sort((a, b) => needed[b] - needed[a]);
+      if (avail.length >= 3) {
+        processTakeGems(p.index, avail.slice(0, 3));
+        return;
+      }
+      const doubleColor = avail.find(c => st.bank[c] >= 4);
+      if (doubleColor) {
+        processTakeGems(p.index, [doubleColor, doubleColor]);
+        return;
+      }
+      if (p.reserved.length < 3) {
+        for (const tier of [3, 2, 1]) {
+          const idx = st.market[tier].findIndex(c => c !== null);
+          if (idx >= 0) {
+            processReserveCard(p.index, { source: 'market', tier, index: idx });
+            return;
+          }
+        }
+      }
+    }
+
+    function scheduleAIIfNeeded() {
+      clearTimeout(aiTimer);
+      if (appMode === 'online-client' || appMode === 'online-spec') return;
+      if (!gameState || gameState.winnerIndex !== null || isGamePaused()) return;
+      const p = gameState.players[gameState.turn];
+      if (p && p.isAI) {
+        aiTimer = setTimeout(runAITurn, 650);
+      }
+    }
+
+    /* =========================================================================
+     * 6. Three.js 3D Warm Wooden Table Scene
+     * ========================================================================= */
+    const Scene3D = (() => {
+      let scene, camera, renderer, rootGroup;
+      let camAngle = 0, camPitch = 0.68, camDist = 14.5;
+      let dragging = false, lastX = 0, lastY = 0;
+
+      const tokenTexCache = {};
+      function makeTokenTexture(gKey) {
+        if (tokenTexCache[gKey]) return tokenTexCache[gKey];
+        const cv = document.createElement('canvas');
+        cv.width = 256; cv.height = 256;
+        const ctx = cv.getContext('2d');
+        const cx = 128, cy = 128;
+
+        const rimColors = {
+          white: '#cfd8e3', blue: '#1d4ed8', green: '#15803d',
+          red: '#dc2626', black: '#27272a', gold: '#eab308'
+        };
+        ctx.fillStyle = rimColors[gKey] || '#888';
+        ctx.fillRect(0, 0, 256, 256);
+
+        const bgGrad = ctx.createRadialGradient(cx - 18, cy - 22, 12, cx, cy, 98);
+        bgGrad.addColorStop(0, '#fffdf7'); bgGrad.addColorStop(0.75, '#efe2c6'); bgGrad.addColorStop(1, '#d8c29b');
+        ctx.beginPath(); ctx.arc(cx, cy, 96, 0, Math.PI * 2);
+        ctx.fillStyle = bgGrad; ctx.fill();
+        ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0,0,0,0.22)'; ctx.stroke();
+
+        ctx.save(); ctx.translate(cx, cy);
+        ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 10; ctx.shadowOffsetY = 5;
+        if (gKey === 'white') {
+          ctx.beginPath(); ctx.moveTo(0, -64); ctx.lineTo(58, -14); ctx.lineTo(0, 68); ctx.lineTo(-58, -14); ctx.closePath();
+          const gr = ctx.createLinearGradient(-50, -50, 50, 50);
+          gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.5, '#dbeafe'); gr.addColorStop(1, '#94a3b8');
+          ctx.fillStyle = gr; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#475569'; ctx.stroke();
+          ctx.shadowBlur = 0; ctx.beginPath(); ctx.moveTo(0, -64); ctx.lineTo(28, -14); ctx.lineTo(0, 68); ctx.lineTo(-28, -14); ctx.closePath();
+          ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fill();
+          ctx.beginPath(); ctx.moveTo(-58, -14); ctx.lineTo(58, -14); ctx.stroke();
+        } else if (gKey === 'blue') {
+          ctx.beginPath(); ctx.ellipse(0, 0, 52, 64, 0, 0, Math.PI * 2);
+          const gr = ctx.createRadialGradient(-16, -20, 6, 0, 0, 64);
+          gr.addColorStop(0, '#93c5fd'); gr.addColorStop(0.45, '#2563eb'); gr.addColorStop(1, '#1e3a8a');
+          ctx.fillStyle = gr; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#172554'; ctx.stroke();
+          ctx.shadowBlur = 0; ctx.beginPath(); ctx.moveTo(0, -48); ctx.lineTo(32, 0); ctx.lineTo(0, 48); ctx.lineTo(-32, 0); ctx.closePath();
+          ctx.fillStyle = 'rgba(191,219,254,0.38)'; ctx.fill();
+        } else if (gKey === 'green') {
+          ctx.beginPath(); ctx.moveTo(-34, -60); ctx.lineTo(34, -60); ctx.lineTo(56, -38); ctx.lineTo(56, 38);
+          ctx.lineTo(34, 60); ctx.lineTo(-34, 60); ctx.lineTo(-56, 38); ctx.lineTo(-56, -38); ctx.closePath();
+          const gr = ctx.createLinearGradient(-45, -55, 45, 55);
+          gr.addColorStop(0, '#86efac'); gr.addColorStop(0.5, '#16a34a'); gr.addColorStop(1, '#052e16');
+          ctx.fillStyle = gr; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#052e16'; ctx.stroke();
+          ctx.shadowBlur = 0; ctx.fillStyle = 'rgba(187,247,208,0.4)'; ctx.fillRect(-26, -36, 52, 72);
+        } else if (gKey === 'red') {
+          ctx.beginPath(); ctx.moveTo(0, -60); ctx.lineTo(52, -26); ctx.lineTo(58, 22); ctx.lineTo(0, 62);
+          ctx.lineTo(-58, 22); ctx.lineTo(-52, -26); ctx.closePath();
+          const gr = ctx.createRadialGradient(-14, -18, 6, 0, 0, 62);
+          gr.addColorStop(0, '#fecaca'); gr.addColorStop(0.45, '#ef4444'); gr.addColorStop(1, '#7f1d1d');
+          ctx.fillStyle = gr; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#450a0a'; ctx.stroke();
+          ctx.shadowBlur = 0; ctx.beginPath(); ctx.moveTo(0, -40); ctx.lineTo(30, -10); ctx.lineTo(0, 42); ctx.lineTo(-30, -10); ctx.closePath();
+          ctx.fillStyle = 'rgba(254,202,202,0.35)'; ctx.fill();
+        } else if (gKey === 'black') {
+          ctx.beginPath(); ctx.moveTo(0, -60); ctx.lineTo(54, -28); ctx.lineTo(54, 28); ctx.lineTo(0, 60);
+          ctx.lineTo(-54, 28); ctx.lineTo(-54, -28); ctx.closePath();
+          const gr = ctx.createLinearGradient(-45, -50, 45, 50);
+          gr.addColorStop(0, '#9ca3af'); gr.addColorStop(0.4, '#374151'); gr.addColorStop(1, '#09090b');
+          ctx.fillStyle = gr; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#d1d5db'; ctx.stroke();
+          ctx.shadowBlur = 0; ctx.beginPath(); ctx.moveTo(0, -40); ctx.lineTo(32, -16); ctx.lineTo(0, 8); ctx.lineTo(-32, -16); ctx.closePath();
+          ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.fill();
+        } else {
+          ctx.beginPath(); ctx.moveTo(-42, -32); ctx.lineTo(14, -52); ctx.lineTo(54, -8); ctx.lineTo(24, 52); ctx.lineTo(-48, 34); ctx.closePath();
+          const gr = ctx.createLinearGradient(-40, -45, 45, 45);
+          gr.addColorStop(0, '#fef08a'); gr.addColorStop(0.5, '#f59e0b'); gr.addColorStop(1, '#92400e');
+          ctx.fillStyle = gr; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = '#78350f'; ctx.stroke();
+          ctx.shadowBlur = 0; ctx.fillStyle = 'rgba(255,251,235,0.5)';
+          ctx.beginPath(); ctx.moveTo(-22, -20); ctx.lineTo(10, -34); ctx.lineTo(28, -4); ctx.lineTo(-8, 10); ctx.closePath(); ctx.fill();
+        }
+        ctx.restore();
+
+        const tex = new THREE.CanvasTexture(cv);
+        tex.needsUpdate = true;
+        tokenTexCache[gKey] = tex;
+        return tex;
+      }
+
+      function drawCanvasGem(g, color, cx, cy, r) {
+        g.save(); g.translate(cx, cy);
+        g.fillStyle = GEM_META[color].css;
+        g.strokeStyle = color === 'white' ? '#64748b' : (color === 'black' ? '#9ca3af' : 'rgba(0,0,0,0.55)');
+        g.lineWidth = 2; g.beginPath();
+        if (color === 'white') {
+          g.moveTo(0, -r); g.lineTo(r * 0.9, -r * 0.2); g.lineTo(0, r); g.lineTo(-r * 0.9, -r * 0.2);
+        } else if (color === 'blue') {
+          g.ellipse(0, 0, r * 0.78, r * 0.95, 0, 0, Math.PI * 2);
+        } else if (color === 'green') {
+          g.moveTo(-r * 0.55, -r * 0.95); g.lineTo(r * 0.55, -r * 0.95); g.lineTo(r * 0.9, -r * 0.6); g.lineTo(r * 0.9, r * 0.6);
+          g.lineTo(r * 0.55, r * 0.95); g.lineTo(-r * 0.55, r * 0.95); g.lineTo(-r * 0.9, r * 0.6); g.lineTo(-r * 0.9, -r * 0.6);
+        } else if (color === 'red') {
+          g.moveTo(0, -r); g.lineTo(r * 0.85, -r * 0.4); g.lineTo(r * 0.9, r * 0.35);
+          g.lineTo(0, r); g.lineTo(-r * 0.9, r * 0.35); g.lineTo(-r * 0.85, -r * 0.4);
+        } else {
+          g.moveTo(0, -r); g.lineTo(r * 0.85, -r * 0.45); g.lineTo(r * 0.85, r * 0.45);
+          g.lineTo(0, r); g.lineTo(-r * 0.85, r * 0.45); g.lineTo(-r * 0.85, -r * 0.45);
+        }
+        g.closePath(); g.fill(); g.stroke(); g.restore();
+      }
+
+      function makeCardTexture(card) {
+        const cv = document.createElement('canvas');
+        cv.width = 160; cv.height = 220;
+        const g = cv.getContext('2d');
+
+        const themes = {
+          white: ['#ffffff', '#dbeafe', '#94a3b8', '#475569'],
+          blue:  ['#bae6fd', '#60a5fa', '#1d4ed8', '#172554'],
+          green: ['#fef08a', '#86efac', '#15803d', '#052e16'],
+          red:   ['#fecaca', '#f87171', '#991b1b', '#450a0a'],
+          black: ['#fde68a', '#a16207', '#44403c', '#18181b']
+        };
+        const pal = themes[card.bonus] || themes.white;
+        const bg = g.createLinearGradient(0, 0, 0, 220);
+        bg.addColorStop(0, pal[0]); bg.addColorStop(0.38, pal[1]); bg.addColorStop(0.75, pal[2]); bg.addColorStop(1, pal[3]);
+        g.fillStyle = bg; g.fillRect(0, 0, 160, 220);
+
+        g.strokeStyle = '#d4b886'; g.lineWidth = 6; g.strokeRect(3, 3, 154, 214);
+
+        const topBar = g.createLinearGradient(0, 0, 160, 0);
+        topBar.addColorStop(0, 'rgba(255,255,255,0.52)'); topBar.addColorStop(1, 'rgba(255,255,255,0.22)');
+        g.fillStyle = topBar; g.fillRect(6, 6, 148, 44);
+        g.strokeStyle = 'rgba(255,255,255,0.45)'; g.lineWidth = 2;
+        g.beginPath(); g.moveTo(6, 50); g.lineTo(154, 50); g.stroke();
+
+        if (card.pts > 0) {
+          g.font = '900 36px sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
+          g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,0.75)';
+          g.strokeText(String(card.pts), 14, 29);
+          g.fillStyle = '#ffffff'; g.fillText(String(card.pts), 14, 29);
+        }
+        drawCanvasGem(g, card.bonus, 130, 28, 15);
+
+        let cy = 192;
+        COLORS.forEach(c => {
+          const val = card.cost[c] || 0;
+          if (!val) return;
+          g.fillStyle = 'rgba(18,12,8,0.55)';
+          g.beginPath(); g.roundRect ? g.roundRect(10, cy - 14, 54, 28, 14) : g.rect(10, cy - 14, 54, 28); g.fill();
+          g.beginPath(); g.arc(24, cy, 12, 0, Math.PI * 2);
+          g.fillStyle = GEM_META[c].css; g.fill();
+          g.lineWidth = 2; g.strokeStyle = '#ffffff'; g.stroke();
+          g.fillStyle = c === 'white' ? '#111827' : '#fff';
+          g.font = '900 15px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+          g.fillText(String(val), 24, cy + 1);
+          drawCanvasGem(g, c, 50, cy, 9.5);
+          cy -= 32;
+        });
+        const tex = new THREE.CanvasTexture(cv);
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      function makeNobleTexture(noble) {
+        const cv = document.createElement('canvas');
+        cv.width = 160; cv.height = 160;
+        const g = cv.getContext('2d');
+        const t = NOBLE_THEMES[noble.id] || NOBLE_THEMES.n1;
+
+        // Background gradient
+        const bg = g.createLinearGradient(0, 0, 160, 160);
+        bg.addColorStop(0, t.bg1); bg.addColorStop(1, t.bg2);
+        g.fillStyle = bg; g.fillRect(0, 0, 160, 160);
+
+        // Portrait silhouette on right
+        g.fillStyle = t.robe;
+        g.beginPath(); g.ellipse(106, 152, 52, 58, 0, 0, Math.PI * 2); g.fill();
+        g.strokeStyle = t.trim; g.lineWidth = 5;
+        g.beginPath(); g.arc(106, 98, 22, 0.2, Math.PI - 0.2); g.stroke();
+        g.fillStyle = t.hair;
+        g.beginPath(); g.ellipse(106, 60, 26, 30, 0, 0, Math.PI * 2); g.fill();
+        g.fillStyle = t.skin;
+        g.beginPath(); g.ellipse(106, 63, 21, 25, 0, 0, Math.PI * 2); g.fill();
+        if (t.hat === 'crown') {
+          g.fillStyle = '#facc15'; g.strokeStyle = '#854d0e'; g.lineWidth = 2;
+          g.beginPath(); g.moveTo(82, 46); g.lineTo(88, 26); g.lineTo(98, 38); g.lineTo(106, 22); g.lineTo(114, 38); g.lineTo(124, 26); g.lineTo(130, 46); g.closePath(); g.fill(); g.stroke();
+        } else if (t.hat === 'beret') {
+          g.fillStyle = '#1c1917';
+          g.beginPath(); g.ellipse(106, 40, 30, 13, 0, 0, Math.PI * 2); g.fill();
+        } else if (t.hat === 'turban') {
+          g.fillStyle = '#f8fafc';
+          g.beginPath(); g.ellipse(106, 42, 29, 18, 0, 0, Math.PI * 2); g.fill();
+        }
+        g.fillStyle = '#1f1612';
+        g.beginPath(); g.arc(98, 62, 2.8, 0, Math.PI * 2); g.arc(114, 62, 2.8, 0, Math.PI * 2); g.fill();
+
+        // Left translucent white strip
+        g.fillStyle = 'rgba(255,255,255,0.68)';
+        g.fillRect(4, 4, 58, 152);
+        g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 2;
+        g.beginPath(); g.moveTo(62, 4); g.lineTo(62, 156); g.stroke();
+
+        // Score 3 at top left
+        g.font = '900 40px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,0.8)';
+        g.strokeText('3', 33, 29);
+        g.fillStyle = '#ffffff'; g.fillText('3', 33, 29);
+
+        // Cost badges: colored rounded square with number + gem icon on the right
+        let ry = 136;
+        COLORS.forEach(c => {
+          const v = noble.req[c] || 0; if (!v) return;
+          g.fillStyle = 'rgba(18,12,8,0.55)';
+          g.fillRect(7, ry - 13, 52, 26);
+          g.fillStyle = GEM_META[c].css;
+          g.fillRect(9, ry - 11, 22, 22);
+          g.strokeStyle = '#ffffff'; g.lineWidth = 2;
+          g.strokeRect(9, ry - 11, 22, 22);
+          g.fillStyle = c === 'white' ? '#111827' : '#ffffff';
+          g.font = '900 15px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+          g.fillText(String(v), 20, ry);
+          drawCanvasGem(g, c, 46, ry, 9);
+          ry -= 30;
+        });
+
+        g.strokeStyle = '#e6b858'; g.lineWidth = 7; g.strokeRect(3.5, 3.5, 153, 153);
+        const tex = new THREE.CanvasTexture(cv);
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      function updateCamera() {
+        if (!camera) return;
+        const y = Math.sin(camPitch) * camDist;
+        const r = Math.cos(camPitch) * camDist;
+        camera.position.set(Math.sin(camAngle) * r, y, Math.cos(camAngle) * r + 1.2);
+        camera.lookAt(0, 0, -0.3);
+      }
+
+      function init() {
+        try {
+          if (!window.THREE) return;
+          const wrap = document.getElementById('three-wrap');
+          scene = new THREE.Scene();
+          scene.fog = new THREE.FogExp2(0x2a1810, 0.024);
+
+          camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+          renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+          renderer.setSize(window.innerWidth, window.innerHeight);
+          renderer.shadowMap.enabled = true;
+          wrap.innerHTML = '';
+          wrap.appendChild(renderer.domElement);
+
+          const amb = new THREE.AmbientLight(0xfff1dc, 0.7);
+          scene.add(amb);
+          const dir = new THREE.DirectionalLight(0xfff4e0, 0.9);
+          dir.position.set(6, 14, 8);
+          dir.castShadow = true;
+          scene.add(dir);
+
+          const table = new THREE.Mesh(
+            new THREE.BoxGeometry(16, 0.5, 11.5),
+            new THREE.MeshStandardMaterial({ color: 0x5c361d, roughness: 0.72, metalness: 0.08 })
+          );
+          table.position.y = -0.25; table.receiveShadow = true; scene.add(table);
+
+          const mat = new THREE.Mesh(
+            new THREE.BoxGeometry(14.8, 0.06, 10.4),
+            new THREE.MeshStandardMaterial({ color: 0x1d4a31, roughness: 0.95 })
+          );
+          mat.position.y = 0.02; mat.receiveShadow = true; scene.add(mat);
+
+          rootGroup = new THREE.Group();
+          scene.add(rootGroup);
+          updateCamera();
+
+          const dom = renderer.domElement;
+          dom.addEventListener('pointerdown', e => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
+          window.addEventListener('pointermove', e => {
+            if (!dragging) return;
+            camAngle -= (e.clientX - lastX) * 0.006;
+            camPitch = Math.max(0.28, Math.min(1.38, camPitch + (e.clientY - lastY) * 0.005));
+            lastX = e.clientX; lastY = e.clientY; updateCamera();
+          });
+          window.addEventListener('pointerup', () => { dragging = false; });
+          dom.addEventListener('wheel', e => {
+            camDist = Math.max(8, Math.min(24, camDist + e.deltaY * 0.01)); updateCamera();
+          }, { passive: true });
+          window.addEventListener('resize', () => {
+            if (!camera || !renderer) return;
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+          });
+
+          (function animate() {
+            requestAnimationFrame(animate);
+            if (renderer && scene && camera) renderer.render(scene, camera);
+          })();
+        } catch (err) {
+          console.warn('3D init skipped:', err);
+        }
+      }
+
+      function sync(st) {
+        if (!rootGroup || !window.THREE || !st) return;
+        try {
+          while (rootGroup.children.length > 0) rootGroup.remove(rootGroup.children[0]);
+
+          const trayBaseMat = new THREE.MeshStandardMaterial({ color: 0x1b2b20, roughness: 0.88, metalness: 0.08 });
+          const trayRimMat = new THREE.MeshStandardMaterial({ color: 0xd4a64a, roughness: 0.45, metalness: 0.45 });
+          ALL_GEMS.forEach((g, idx) => {
+            const count = st.bank[g] || 0;
+            const x = -5.6, z = -3.1 + idx * 1.25;
+            const slotFloor = new THREE.Mesh(new THREE.BoxGeometry(1.18, 0.05, 1.12), trayBaseMat);
+            slotFloor.position.set(x, 0.055, z); slotFloor.receiveShadow = true; rootGroup.add(slotFloor);
+            const borderTop = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.07, 0.06), trayRimMat);
+            borderTop.position.set(x, 0.065, z - 0.55); rootGroup.add(borderTop);
+            const borderBot = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.07, 0.06), trayRimMat);
+            borderBot.position.set(x, 0.065, z + 0.55); rootGroup.add(borderBot);
+            const borderL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, 1.12), trayRimMat);
+            borderL.position.set(x - 0.58, 0.065, z); rootGroup.add(borderL);
+            const borderR = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.07, 1.12), trayRimMat);
+            borderR.position.set(x + 0.58, 0.065, z); rootGroup.add(borderR);
+
+            const sideMat = new THREE.MeshStandardMaterial({ color: GEM_META[g].hex, roughness: 0.3, metalness: 0.28 });
+            const faceMat = new THREE.MeshStandardMaterial({ map: makeTokenTexture(g), roughness: 0.25, metalness: 0.15 });
+            const chipMats = [sideMat, faceMat, faceMat];
+            for (let i = 0; i < count; i++) {
+              const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.13, 32), chipMats);
+              disc.position.set(x, 0.14 + i * 0.145, z); disc.castShadow = true; rootGroup.add(disc);
+            }
+          });
+
+          const seatSpots = [
+            { x: 0.3, z: 3.95, rot: 0 },
+            { x: 5.5, z: -0.2, rot: Math.PI / 2 },
+            { x: 0.3, z: -4.4, rot: 0 },
+            { x: 5.5, z: 2.8, rot: Math.PI / 2 }
+          ];
+          st.players.forEach((p, pIdx) => {
+            const seat = seatSpots[pIdx] || seatSpots[0];
+            const isActive = pIdx === st.turn && st.winnerIndex === null;
+            const zoneW = 4.6, zoneD = 0.95;
+            const pMat = new THREE.MeshStandardMaterial({ color: isActive ? 0x3b4d2b : 0x243326, roughness: 0.9 });
+            const pRim = new THREE.MeshStandardMaterial({ color: isActive ? 0xffe08a : 0x9c7b38, roughness: 0.5, metalness: 0.35 });
+            const zoneGroup = new THREE.Group();
+            zoneGroup.position.set(seat.x, 0.05, seat.z); zoneGroup.rotation.y = seat.rot;
+            const pad = new THREE.Mesh(new THREE.BoxGeometry(zoneW, 0.04, zoneD), pMat);
+            pad.receiveShadow = true; zoneGroup.add(pad);
+            const rTop = new THREE.Mesh(new THREE.BoxGeometry(zoneW + 0.06, 0.055, 0.05), pRim);
+            rTop.position.z = -zoneD / 2; zoneGroup.add(rTop);
+            const rBot = new THREE.Mesh(new THREE.BoxGeometry(zoneW + 0.06, 0.055, 0.05), pRim);
+            rBot.position.z = zoneD / 2; zoneGroup.add(rBot);
+
+            ALL_GEMS.forEach((g, gi) => {
+              const cnt = p.tokens[g] || 0;
+              if (cnt <= 0) return;
+              const gx = -1.85 + gi * 0.74;
+              const sMat = new THREE.MeshStandardMaterial({ color: GEM_META[g].hex, roughness: 0.3, metalness: 0.25 });
+              const fMat = new THREE.MeshStandardMaterial({ map: makeTokenTexture(g), roughness: 0.25, metalness: 0.15 });
+              const cMats = [sMat, fMat, fMat];
+              for (let i = 0; i < cnt; i++) {
+                const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.1, 24), cMats);
+                disc.position.set(gx, 0.1 + i * 0.11, 0); disc.castShadow = true; zoneGroup.add(disc);
+              }
+            });
+
+            const purList = p.purchased || [];
+            if (purList.length > 0) {
+              const byColor = { white: [], blue: [], green: [], red: [], black: [] };
+              purList.forEach(card => { if (byColor[card.bonus]) byColor[card.bonus].push(card); });
+              COLORS.forEach((col, gi) => {
+                const stack = byColor[col];
+                if (!stack || stack.length === 0) return;
+                const gx = -1.85 + gi * 0.74;
+                const maxShow = Math.min(stack.length, 6);
+                stack.slice(-maxShow).forEach((card, ci) => {
+                  const cMesh = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.56, 0.04, 0.78),
+                    new THREE.MeshStandardMaterial({ map: makeCardTexture(card), roughness: 0.6 })
+                  );
+                  cMesh.position.set(gx, 0.07 + ci * 0.015, 0.88 + ci * 0.18);
+                  cMesh.castShadow = true; zoneGroup.add(cMesh);
+                });
+              });
+            }
+            rootGroup.add(zoneGroup);
+          });
+
+          const nCount = st.nobles.length;
+          st.nobles.forEach((noble, idx) => {
+            const x = -(nCount - 1) * 0.95 + idx * 1.9;
+            const tile = new THREE.Mesh(
+              new THREE.BoxGeometry(1.35, 0.1, 1.35),
+              new THREE.MeshStandardMaterial({ map: makeNobleTexture(noble), roughness: 0.55 })
+            );
+            tile.position.set(x, 0.12, -3.5); rootGroup.add(tile);
+          });
+
+          [3, 2, 1].forEach((tier, rIdx) => {
+            const z = -1.6 + rIdx * 2.05;
+            st.market[tier].forEach((card, cIdx) => {
+              if (!card) return;
+              const x = -2.3 + cIdx * 1.75;
+              const mesh = new THREE.Mesh(
+                new THREE.BoxGeometry(1.3, 0.06, 1.8),
+                new THREE.MeshStandardMaterial({ map: makeCardTexture(card), roughness: 0.6 })
+              );
+              mesh.position.set(x, 0.1, z); rootGroup.add(mesh);
+            });
+          });
+        } catch (err) {
+          console.warn('3D sync err:', err);
+        }
+      }
+
+      function resetCamera() { camAngle = 0; camPitch = 0.68; camDist = 14.5; updateCamera(); }
+      return { init, sync, resetCamera };
+    })();
+
+    /* =========================================================================
+     * 7. View Rendering (2D Crisp Interactive Overlays)
+     * ========================================================================= */
+    function buildViewState(st) {
+      return {
+        state: st,
+        record: appMode === 'online-host' ? Net.getRecord(st) : null,
+        pause: appMode === 'online-host' ? Net.getPauseInfo() : null
+      };
+    }
+
+    function syncAndRender() {
+      if (!gameState) return;
+      if (appMode === 'online-host') {
+        Net.broadcastGameState(gameState);
+        Net.saveHostSession();
+      }
+      applyViewState(buildViewState(gameState));
+      scheduleAIIfNeeded();
+    }
+
+    function getControlledIndex(st) {
+      if (appMode === 'online-host') return 0;
+      if (appMode === 'online-client') return myPlayerIndex;
+      if (appMode === 'online-spec') return -1;
+      return st.turn;
+    }
+
+    function renderNobleTileHTML(n, qual = false) {
+      const reqs = COLORS.filter(c => n.req[c] > 0).map(c =>
+        `<span class="noble-req-chip ${GEM_META[c].ccls}" title="${GEM_META[c].name} 보너스 ${n.req[c]}장"><span class="noble-req-num">${n.req[c]}</span>${gemSVG(c, 13)}</span>`
+      ).join('');
+      return `<div class="noble-card ${qual ? 'qualify' : ''}">
+        ${noblePortraitSVG(n.id)}
+        <div class="noble-strip">
+          <span class="noble-pts">${n.pts}</span>
+          <div class="noble-reqs">${reqs}</div>
+        </div>
+      </div>`;
+    }
+
+    function applyViewState(v) {
+      if (!v || !v.state) return;
+      lastView = v;
+      const st = v.state;
+      const ctrlIdx = getControlledIndex(st);
+      const curP = st.players[st.turn];
+      const isMyTurn = (ctrlIdx === st.turn) && st.winnerIndex === null && appMode !== 'online-spec';
+
+      const turnEl = document.getElementById('hud-turn');
+      turnEl.textContent = st.winnerIndex !== null
+        ? `🏆 ${st.players[st.winnerIndex].name} 우승!`
+        : (isMyTurn ? `🎯 내 차례 (${curP.name})` : `⏳ ${curP.name} 차례`);
+      turnEl.classList.toggle('active-turn', isMyTurn);
+      document.getElementById('hud-goal').textContent = `목표 ${st.targetScore}점`;
+      document.getElementById('hud-round').textContent = `${st.round}라운드${st.finalRound ? ' (마지막!)' : ''}`;
+      document.getElementById('last-action-text').textContent = st.lastAction || '';
+
+      document.getElementById('hud-spectate').style.display = appMode === 'online-spec' ? 'inline-flex' : 'none';
+
+      const recEl = document.getElementById('hud-record');
+      if (v.record && v.record.rounds.length) {
+        const tot = v.record.names.map((_, i) => v.record.rounds.filter(w => w === i).length);
+        recEl.style.display = 'inline-flex';
+        recEl.textContent = '📊 ' + tot.join(' : ');
+        document.getElementById('record-panel-body').innerHTML = renderRecordHTML(v.record);
+        document.getElementById('btn-reset-record').style.display = appMode === 'online-host' ? 'inline-block' : 'none';
+      } else {
+        recEl.style.display = 'none';
+        document.getElementById('record-panel').classList.remove('open');
+      }
+
+      if (v.pause) {
+        pauseDeadline = Date.now() + v.pause.remain * 1000;
+        pauseName = v.pause.name;
+      } else {
+        pauseDeadline = 0;
+      }
+
+      // Nobles (photo-inspired portrait + cost badges with gem SVG)
+      const nRow = document.getElementById('nobles-row');
+      nRow.innerHTML = st.nobles.map(n => renderNobleTileHTML(n, curP && canAffordNoble(curP, n))).join('') || '<span style="font-size:11px;color:#d7c09a;">남은 귀족 없음</span>';
+
+      // Tiers
+      const tWrap = document.getElementById('tiers-wrap');
+      const me = ctrlIdx >= 0 ? st.players[ctrlIdx] : null;
+      tWrap.innerHTML = [3, 2, 1].map(tier => {
+        const cardsHtml = st.market[tier].map((card, idx) => {
+          if (!card) return `<div class="dev-card" style="opacity:0.25;cursor:default;"></div>`;
+          const aff = me && calcPayment(me, card).ok;
+          const costs = COLORS.filter(c => card.cost[c] > 0).map(c =>
+            `<span class="cost-chip ${GEM_META[c].ccls}" title="${GEM_META[c].name} ${card.cost[c]}개"><span class="cost-num">${card.cost[c]}</span>${gemSVG(c, 17)}</span>`
+          ).join('');
+          return `<div class="dev-card t${tier} b-${card.bonus} ${aff ? 'affordable' : ''}" data-src="market" data-tier="${tier}" data-idx="${idx}">
+            <div class="dev-top">
+              <span class="dev-pts">${card.pts > 0 ? card.pts : ''}</span>
+            </div>
+            <div class="dev-costs">${costs}</div>
+            <span class="dev-bonus" title="${GEM_META[card.bonus].name} 보너스">${gemSVG(card.bonus, 24)}</span>
+          </div>`;
+        }).join('');
+        return `<div class="tier-row">
+          <div class="deck-card deck-t${tier}" data-tier="${tier}">
+            <div>Lv.${tier}</div>
+            <div style="font-size:10px;opacity:0.9;">남은 ${st.decks[tier].length}</div>
+          </div>
+          ${cardsHtml}
+        </div>`;
+      }).join('');
+
+      // Players summary strip
+      const pStrip = document.getElementById('players-strip');
+      pStrip.innerHTML = st.players.map((p, idx) => {
+        const isActive = idx === st.turn && st.winnerIndex === null;
+        const isMe = idx === ctrlIdx;
+        const gemsHtml = ALL_GEMS.map(g => {
+          const t = p.tokens[g] || 0;
+          const b = g === 'gold' ? 0 : (p.bonuses[g] || 0);
+          if (t === 0 && b === 0) return '';
+          return `<span class="mini-gem" title="${GEM_META[g].name} 토큰 ${t}개${g === 'gold' ? '' : ` / 보너스 카드 ${b}장`}">${gemSVG(g, 14)}<span>${t}</span>${b ? `<em style="font-style:normal;color:#ffe394;">(+${b})</em>` : ''}</span>`;
+        }).join('');
+        const resHtml = p.reserved.map((c, rIdx) =>
+          `<span class="res-chip" ${isMe ? `data-res-owner="${idx}" data-res-idx="${rIdx}"` : ''}>Lv.${c.tier} ${c.pts ? c.pts + '점' : ''}</span>`
+        ).join('');
+        return `<div class="p-card ${isActive ? 'active' : ''} ${isMe ? 'me' : ''}">
+          <div class="p-head">
+            <span class="p-name">${isMe ? '★ ' : ''}${escapeHtml(p.name)}${p.isAI ? ' 🤖' : ''}</span>
+            <span class="p-pts">${p.score}점</span>
+          </div>
+          <div class="p-gems">${gemsHtml || '<span style="font-size:10px;color:#b89f78;">보석 없음</span>'}</div>
+          <div class="p-meta">
+            <span>토큰 ${totalTokens(p)}/10 · 카드 ${(p.purchased || []).length}</span>
+            <span>귀족 ${p.nobles.length}</span>
+          </div>
+          ${resHtml ? `<div class="p-reserved-row">${resHtml}</div>` : ''}
+        </div>`;
+      }).join('');
+
+      const myTokensBar = document.getElementById('my-tokens-bar');
+      if (me) {
+        myTokensBar.style.display = 'flex';
+        const tot = totalTokens(me);
+        const totEl = document.getElementById('my-tok-total');
+        totEl.textContent = `총 ${tot} / 10개`;
+        totEl.className = 'my-tok-total' + (tot > 10 ? ' over' : (tot >= 9 ? ' warn' : ''));
+        document.getElementById('my-tokens-list').innerHTML = ALL_GEMS.map(g => {
+          const t = me.tokens[g] || 0;
+          const b = g === 'gold' ? 0 : (me.bonuses[g] || 0);
+          return `<div class="my-tok-chip" title="${GEM_META[g].name} 토큰 ${t}개${g === 'gold' ? '' : ` / 카드 할인 +${b}`}">
+            ${gemSVG(g, 18)}
+            <span>${GEM_META[g].short}</span>
+            <span class="my-tok-num">${t}</span>
+            ${g === 'gold' ? '' : `<span class="my-tok-bonus">+${b}</span>`}
+          </div>`;
+        }).join('');
+      } else {
+        myTokensBar.style.display = 'none';
+      }
+
+      const bankList = document.getElementById('gem-bank-list');
+      bankList.innerHTML = ALL_GEMS.map(g => {
+        const cnt = st.bank[g] || 0;
+        const selCount = selectedGems.filter(x => x === g).length;
+        const dis = !isMyTurn || st.phase !== 'play' || g === 'gold' || cnt <= 0;
+        return `<button class="gem-btn ${GEM_META[g].cls} ${selCount > 0 ? 'selected' : ''}" data-gem="${g}" ${dis ? 'disabled' : ''}>
+          <span class="chip-gem-well">${gemSVG(g, 16)}</span><span>${cnt}${selCount > 0 ? ` (${selCount})` : ''}</span>
+        </button>`;
+      }).join('');
+      const validSel = isMyTurn && st.phase === 'play' && isValidGemSelection(selectedGems, st.bank);
+      document.getElementById('btn-take-gems').disabled = !validSel;
+      document.getElementById('btn-clear-sel').style.display = selectedGems.length > 0 ? 'inline-block' : 'none';
+      const selInfoEl = document.getElementById('sel-info');
+      if (selectedGems.length === 0) {
+        selInfoEl.textContent = '다른 색 3개 또는 같은 색 2개(4개 이상) 선택';
+      } else if (selectedGems.length === 1) {
+        const g0 = selectedGems[0];
+        selInfoEl.textContent = `${GEM_META[g0].short}(1) · 다른 색 2개 더` + ((st.bank[g0] || 0) >= 4 ? ` 또는 ${GEM_META[g0].short} 1개 더` : ' (3개 이하라 같은색 2개 불가)');
+      } else if (selectedGems.length === 2 && selectedGems[0] === selectedGems[1]) {
+        selInfoEl.textContent = `✅ 같은 색 2개 확정 가능 (${GEM_META[selectedGems[0]].short}×2)`;
+      } else if (selectedGems.length === 2) {
+        selInfoEl.textContent = `다른 색 3개 선택 중 (2/3) · 1개 더 선택`;
+      } else {
+        selInfoEl.textContent = `✅ 다른 색 3개 확정 가능 (${selectedGems.map(g => GEM_META[g].short).join('+')})`;
+      }
+
+      const dModal = document.getElementById('discard-modal');
+      if (isMyTurn && st.phase === 'discard') {
+        const need = totalTokens(curP) - 10;
+        document.getElementById('discard-sub').textContent = `현재 ${totalTokens(curP)}개 보유 중 · ${need}개를 더 버려주세요.`;
+        document.getElementById('discard-list').innerHTML = ALL_GEMS.filter(g => curP.tokens[g] > 0).map(g =>
+          `<button class="gem-btn ${GEM_META[g].cls}" data-discard="${g}">${GEM_META[g].name} (${curP.tokens[g]})</button>`
+        ).join('');
+        dModal.classList.remove('hidden');
+      } else {
+        dModal.classList.add('hidden');
+      }
+
+      // Noble Choice Modal
+      const nbModal = document.getElementById('noble-modal');
+      if (isMyTurn && st.phase === 'noble') {
+        document.getElementById('noble-choice-list').innerHTML = st.pendingNobles.map(nid => {
+          const n = st.nobles.find(x => x.id === nid);
+          if (!n) return '';
+          return `<div style="cursor:pointer;" data-pick-noble="${nid}">${renderNobleTileHTML(n, true)}</div>`;
+        }).join('');
+        nbModal.classList.remove('hidden');
+      } else {
+        nbModal.classList.add('hidden');
+      }
+
+      if (st.winnerIndex !== null) showResultModal(v);
+      else document.getElementById('result-modal').classList.add('hidden');
+
+      if (st.lastNobleVisit && st.lastNobleVisit.seq !== lastNobleSeqShown) {
+        lastNobleSeqShown = st.lastNobleVisit.seq;
+        showNobleAurora(st.lastNobleVisit.playerName, st.lastNobleVisit.noble);
+      }
+
+      Scene3D.sync(st);
+    }
+
+    function renderRecordHTML(rec) {
+      if (!rec || !rec.rounds.length) return '<div style="font-size:12px;color:#d7c09a;text-align:center;">기록 없음</div>';
+      const totals = rec.names.map((_, i) => rec.rounds.filter(w => w === i).length);
+      return `<table class="rec-table">
+        <tr><th>이름</th><th>승</th><th>최근</th></tr>
+        ${rec.names.map((n, i) => `<tr><td>${escapeHtml(n)}</td><td><strong>${totals[i]}</strong></td><td>${rec.rounds.slice(-6).map(w => w === i ? 'O' : 'X').join(' ')}</td></tr>`).join('')}
+      </table>`;
+    }
+
+    function showResultModal(v) {
+      const st = v.state;
+      const win = st.players[st.winnerIndex];
+      document.getElementById('result-title').textContent = `🏆 ${win.name}님 승리!`;
+      document.getElementById('result-sub').textContent = st.winReason;
+      const sorted = st.players.slice().sort((a, b) => b.score - a.score || a.purchased.length - b.purchased.length);
+      document.getElementById('result-standings').innerHTML = sorted.map((p, i) =>
+        `<div style="display:flex;justify-content:space-between;padding:5px 8px;border-bottom:1px solid rgba(255,255,255,0.1);">
+          <span>${i + 1}위 · ${escapeHtml(p.name)}</span>
+          <strong>${p.score}점 (카드 ${p.purchased.length})</strong>
+        </div>`
+      ).join('');
+      const recBox = document.getElementById('result-record');
+      recBox.innerHTML = renderRecordHTML(v.record);
+      recBox.style.display = v.record ? 'block' : 'none';
+      document.getElementById('result-modal').classList.remove('hidden');
+      Fireworks.start();
+    }
+
+    /* =========================================================================
+     * 7.5 Victory Stardust Fireworks (Canvas Particles)
+     * ========================================================================= */
+    const Fireworks = (() => {
+      let cv = null, ctx = null, raf = null, burstTimer = null;
+      let particles = [];
+      let running = false;
+      const palette = ['#ffe08a', '#ffd166', '#ffffff', '#6ad7f5', '#7dffab', '#f472b6', '#ff8b8b', '#c77dff'];
+
+      function resize() {
+        if (!cv) return;
+        cv.width = window.innerWidth;
+        cv.height = window.innerHeight;
+      }
+
+      function spawnBurst() {
+        if (!cv) return;
+        const cx = cv.width * (0.18 + Math.random() * 0.64);
+        const cy = cv.height * (0.15 + Math.random() * 0.48);
+        const count = 42 + Math.floor(Math.random() * 28);
+        const baseColor = palette[Math.floor(Math.random() * palette.length)];
+        for (let i = 0; i < count; i++) {
+          const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.25;
+          const speed = 1.6 + Math.random() * 4.8;
+          particles.push({
+            x: cx, y: cy,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            size: 1.5 + Math.random() * 2.8,
+            alpha: 1,
+            decay: 0.011 + Math.random() * 0.016,
+            color: Math.random() < 0.7 ? baseColor : palette[Math.floor(Math.random() * palette.length)],
+            twinkle: Math.random() * Math.PI * 2
+          });
+        }
+      }
+
+      function loop() {
+        if (!running || !ctx || !cv) return;
+        ctx.clearRect(0, 0, cv.width, cv.height);
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += 0.055; // gentle gravity
+          p.vx *= 0.985;
+          p.alpha -= p.decay;
+          p.twinkle += 0.28;
+          if (p.alpha <= 0) { particles.splice(i, 1); continue; }
+          const glow = 0.7 + 0.3 * Math.sin(p.twinkle);
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.alpha * glow);
+          ctx.fillStyle = p.color;
+          ctx.shadowColor = p.color;
+          ctx.shadowBlur = 10;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        raf = requestAnimationFrame(loop);
+      }
+
+      function start() {
+        cv = document.getElementById('firework-canvas');
+        if (!cv) return;
+        ctx = cv.getContext('2d');
+        resize();
+        cv.classList.add('show');
+        if (running) return;
+        running = true;
+        particles = [];
+        spawnBurst();
+        setTimeout(spawnBurst, 220);
+        setTimeout(spawnBurst, 480);
+        clearInterval(burstTimer);
+        burstTimer = setInterval(spawnBurst, 850);
+        loop();
+      }
+
+      function stop() {
+        running = false;
+        clearInterval(burstTimer); burstTimer = null;
+        if (raf) { cancelAnimationFrame(raf); raf = null; }
+        particles = [];
+        if (ctx && cv) ctx.clearRect(0, 0, cv.width, cv.height);
+        if (cv) cv.classList.remove('show');
+      }
+
+      window.addEventListener('resize', () => { if (running) resize(); });
+      return { start, stop };
+    })();
+
+    function openCardModal(ref) {
+      if (!lastView) return;
+      const st = lastView.state;
+      const ctrlIdx = getControlledIndex(st);
+      const isMyTurn = ctrlIdx === st.turn && st.phase === 'play' && st.winnerIndex === null && appMode !== 'online-spec';
+      modalCardRef = ref;
+      const titleEl = document.getElementById('card-modal-title');
+      const bodyEl = document.getElementById('card-modal-body');
+      const msgEl = document.getElementById('card-modal-msg');
+      const buyBtn = document.getElementById('btn-card-buy');
+      const resBtn = document.getElementById('btn-card-reserve');
+
+      if (ref.source === 'deck') {
+        titleEl.textContent = `Lv.${ref.tier} 덱 찜하기`;
+        bodyEl.innerHTML = `<div style="font-size:14px;">비공개 맨 위 카드를 찜하고 황금 토큰을 1개 받습니다.</div>`;
+        msgEl.textContent = '';
+        buyBtn.style.display = 'none';
+        resBtn.style.display = 'inline-block';
+        resBtn.disabled = !isMyTurn || st.players[ctrlIdx].reserved.length >= 3 || st.decks[ref.tier].length <= 0;
+      } else {
+        const card = ref.source === 'market' ? st.market[ref.tier][ref.index] : st.players[ref.owner].reserved[ref.index];
+        if (!card) return;
+        const costs = COLORS.filter(c => card.cost[c] > 0).map(c =>
+          `<span class="cost-chip ${GEM_META[c].ccls}" style="height:28px;padding:0 5px 0 2px;" title="${GEM_META[c].name} ${card.cost[c]}개"><span class="cost-num" style="width:24px;height:24px;font-size:13px;">${card.cost[c]}</span>${gemSVG(c, 22)}</span>`
+        ).join(' ');
+        titleEl.textContent = `Lv.${card.tier} ${GEM_META[card.bonus].name} 카드`;
+        bodyEl.innerHTML = `<div style="font-size:28px;font-weight:900;color:#ffe394;">${card.pts}점</div>
+          <div style="margin:8px 0;display:flex;align-items:center;justify-content:center;gap:6px;">할인 보너스: ${gemSVG(card.bonus, 22)} <strong>${GEM_META[card.bonus].name}</strong></div>
+          <div style="display:flex;gap:8px;justify-content:center;">${costs}</div>`;
+        const me = ctrlIdx >= 0 ? st.players[ctrlIdx] : null;
+        const pay = me ? calcPayment(me, card) : { ok: false, goldNeed: 0 };
+        msgEl.textContent = isMyTurn
+          ? (pay.ok ? (pay.goldNeed > 0 ? `황금 ${pay.goldNeed}개 자동 사용 가능` : '바로 구매 가능합니다!') : `황금 ${pay.goldNeed}개 부족`)
+          : '관전 / 다른 플레이어 차례입니다.';
+        buyBtn.style.display = 'inline-block';
+        buyBtn.disabled = !isMyTurn || !pay.ok;
+        resBtn.style.display = ref.source === 'market' ? 'inline-block' : 'none';
+        resBtn.disabled = !isMyTurn || !me || me.reserved.length >= 3;
+      }
+      document.getElementById('card-modal').classList.remove('hidden');
+    }
+
+    /* =========================================================================
+     * 8. PeerJS Online Multiplayer (Host-Hub + Heartbeat + Restore + Chat)
+     * ========================================================================= */
+    const Net = (() => {
+      const RECONNECT_MS = 60000;
+      const HOST_KEY = 'splendor3d_host_session', CLIENT_KEY = 'splendor3d_client_session';
+      let peer = null, roomCode = '', maxPlayers = 4, hostConn = null;
+      let playerConns = [], spectatorConns = [], history = [];
+      let myRole = 'host', myNick = '플레이어', chatHistory = [], unreadCount = 0;
+      let joinCtx = null, retryTimer = null, retryCount = 0, everJoined = false;
+      let pingTimer = null;
+      const peerIdFor = c => `splendor3d-room-${c}`;
+      const live = c => c && c.open;
+      const store = {
+        get(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch { return null; } },
+        set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} },
+        del(k) { try { localStorage.removeItem(k); } catch {} }
+      };
+
+      function showConn(on, n) {
+        const el = document.getElementById('conn-banner');
+        el.classList.toggle('show', on);
+        if (on) el.textContent = `🔌 연결 끊김. 재접속 시도 중... (${n || 1})`;
+      }
+      function updateUnreadBadge() {
+        const b = document.getElementById('unread-badge');
+        b.textContent = String(unreadCount);
+        b.classList.toggle('show', unreadCount > 0 && !chatOpen);
+      }
+      function enableSocialUI(on) {
+        document.getElementById('social-widget').classList.toggle('enabled', !!on);
+      }
+      function appendChatLine(item) {
+        const box = document.getElementById('chat-messages');
+        const line = document.createElement('div');
+        line.className = 'chat-line';
+        const roleLabel = item.role === 'host' ? '방장' : (item.role === 'spectator' ? '관전' : '참가자');
+        const roleCls = item.role === 'host' ? 'role-host' : (item.role === 'spectator' ? 'role-spectator' : 'role-player');
+        line.innerHTML = `<span class="role-badge ${roleCls}">${roleLabel}</span><strong>${escapeHtml(item.sender)}:</strong> ${escapeHtml(item.text)}`;
+        box.appendChild(line);
+        box.scrollTop = box.scrollHeight;
+        if (!chatOpen) { unreadCount++; updateUnreadBadge(); }
+      }
+      function spawnFloatingEmoji(emoji) {
+        const el = document.createElement('div');
+        el.className = 'floating-emoji';
+        el.textContent = emoji;
+        el.style.left = (15 + Math.random() * 70) + 'vw';
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), 2000);
+      }
+
+      function cleanup() {
+        if (peer) { try { peer.destroy(); } catch {} peer = null; }
+        clearTimeout(retryTimer); clearInterval(pingTimer);
+        hostConn = null; playerConns = []; spectatorConns = [];
+        history = []; chatHistory = []; unreadCount = 0;
+        showConn(false); updateUnreadBadge();
+      }
+      function hasDisconnected() {
+        return !!gameState && gameState.winnerIndex === null && playerConns.some(p => !p.connected);
+      }
+      function getPauseInfo() {
+        const p = playerConns.find(x => !x.connected);
+        if (!p || !gameState || gameState.winnerIndex !== null) return null;
+        return { name: p.name, remain: Math.max(0, Math.ceil((p.deadline - Date.now()) / 1000)) };
+      }
+      function recordWin(idx) { history.push(idx); }
+      function getRecord(st) { return { names: st.players.map(p => p.name), rounds: history.slice() }; }
+      function saveHostSession() {
+        if (myRole !== 'host' || !gameState) return;
+        store.set(HOST_KEY, {
+          roomCode, maxPlayers, nick: myNick, history, gameState,
+          players: playerConns.map(p => ({ name: p.name, index: p.index, token: p.token }))
+        });
+      }
+      const hasSavedHost = () => !!(store.get(HOST_KEY) || {}).gameState;
+
+      function updateHostLobbyUI() {
+        const list = document.getElementById('host-lobby-list');
+        const rows = [`<div class="lobby-item"><span>👤 ${escapeHtml(myNick)}</span><span class="role-badge role-host">방장</span></div>`];
+        playerConns.forEach(p => rows.push(`<div class="lobby-item"><span>👤 ${escapeHtml(p.name)}${p.connected ? '' : ' (끊김)'}</span><span class="role-badge role-player">참가자</span></div>`));
+        if (spectatorConns.length) rows.push(`<div class="lobby-item" style="color:#9ed5ff;"><span>👀 관전자</span><strong>${spectatorConns.length}명</strong></div>`);
+        list.innerHTML = rows.join('');
+      }
+
+      function broadcastGameState(st) {
+        const view = buildViewState(st);
+        playerConns.forEach(p => { if (live(p.conn)) p.conn.send({ type: 'state', view }); });
+        spectatorConns.forEach(s => { if (live(s.conn)) s.conn.send({ type: 'state', view }); });
+      }
+      function broadcastChat(payload) {
+        chatHistory.push(payload);
+        if (chatHistory.length > 40) chatHistory.shift();
+        appendChatLine(payload); SoundFX.chat();
+        playerConns.forEach(p => { if (live(p.conn)) p.conn.send({ type: 'chat', payload }); });
+        spectatorConns.forEach(s => { if (live(s.conn)) s.conn.send({ type: 'chat', payload }); });
+      }
+      function broadcastEmoji(emoji) {
+        spawnFloatingEmoji(emoji);
+        playerConns.forEach(p => { if (live(p.conn)) p.conn.send({ type: 'emoji', emoji }); });
+        spectatorConns.forEach(s => { if (live(s.conn)) s.conn.send({ type: 'emoji', emoji }); });
+      }
+
+      function handleHostAction(playerIdx, msg) {
+        if (msg.action === 'takeGems') processTakeGems(playerIdx, msg.gems);
+        else if (msg.action === 'reserve') processReserveCard(playerIdx, msg.payload);
+        else if (msg.action === 'buy') processBuyCard(playerIdx, msg.payload);
+        else if (msg.action === 'discard') processDiscardGem(playerIdx, msg.gem);
+        else if (msg.action === 'noble') processChooseNoble(playerIdx, msg.nobleId);
+      }
+
+      function attachHostConnEvents(conn) {
+        conn.on('data', data => {
+          if (!data || typeof data !== 'object') return;
+          if (data.type === 'ping') { if (live(conn)) conn.send({ type: 'pong' }); return; }
+          if (data.type === 'pong') {
+            const p = playerConns.find(x => x.conn === conn);
+            if (p) p.lastPong = Date.now();
+            return;
+          }
+          if (data.type === 'join') {
+            if (data.spectate) {
+              if (spectatorConns.length >= 10) { conn.send({ type: 'err', text: '관전 인원이 가득 찼습니다.' }); return; }
+              spectatorConns.push({ conn, name: data.nick || '관전자' });
+              conn.send({ type: 'welcome', role: 'spectator', playerIndex: -1, chatHistory });
+              if (gameState) conn.send({ type: 'state', view: buildViewState(gameState) });
+              updateHostLobbyUI();
+              return;
+            }
+            let existing = data.token ? playerConns.find(p => p.token === data.token) : null;
+            if (existing) {
+              existing.conn = conn; existing.connected = true; existing.lastPong = Date.now();
+              conn.send({ type: 'welcome', role: 'player', playerIndex: existing.index, token: existing.token, chatHistory });
+              if (gameState) syncAndRender();
+              updateHostLobbyUI();
+              return;
+            }
+            if (playerConns.length >= maxPlayers - 1) {
+              conn.send({ type: 'err', text: '방이 가득 찼습니다.' }); return;
+            }
+            const token = 'tk_' + Math.random().toString(36).slice(2, 10);
+            const idx = playerConns.length + 1;
+            playerConns.push({ conn, name: data.nick || `참가자${idx}`, index: idx, token, connected: true, deadline: 0, lastPong: Date.now() });
+            conn.send({ type: 'welcome', role: 'player', playerIndex: idx, token, chatHistory });
+            updateHostLobbyUI();
+            return;
+          }
+          if (data.type === 'action') {
+            const p = playerConns.find(x => x.conn === conn);
+            if (p) handleHostAction(p.index, data);
+          } else if (data.type === 'chat') {
+            broadcastChat(data.payload);
+          } else if (data.type === 'emoji') {
+            broadcastEmoji(data.emoji);
+          }
+        });
+        conn.on('close', () => {
+          spectatorConns = spectatorConns.filter(s => s.conn !== conn);
+          const p = playerConns.find(x => x.conn === conn);
+          if (p) {
+            p.connected = false;
+            p.deadline = Date.now() + RECONNECT_MS;
+            if (gameState) syncAndRender();
+          }
+          updateHostLobbyUI();
+        });
+      }
+
+      function createRoom(nick, maxP) {
+        if (!window.Peer) { showToast('PeerJS 라이브러리를 불러오지 못했습니다.', true); return; }
+        cleanup();
+        myRole = 'host'; appMode = 'online-host'; myNick = nick || '방장'; maxPlayers = maxP || 4;
+        roomCode = String(Math.floor(1000 + Math.random() * 9000));
+        peer = new Peer(peerIdFor(roomCode));
+        peer.on('open', () => {
+          document.getElementById('host-room-code').textContent = roomCode;
+          document.getElementById('host-room-info').style.display = 'block';
+          updateHostLobbyUI();
+          enableSocialUI(true);
+          pingTimer = setInterval(() => {
+            const now = Date.now();
+            playerConns.forEach(p => {
+              if (p.connected && live(p.conn)) {
+                p.conn.send({ type: 'ping' });
+                if (now - p.lastPong > 7000) {
+                  p.connected = false; p.deadline = now + RECONNECT_MS;
+                  if (gameState) syncAndRender();
+                }
+              }
+            });
+          }, 2000);
+        });
+        peer.on('connection', attachHostConnEvents);
+        peer.on('error', () => showToast('방 생성 오류. 다시 시도해 주세요.', true));
+      }
+
+      function restoreHost() {
+        const s = store.get(HOST_KEY);
+        if (!s || !s.gameState || !window.Peer) return;
+        cleanup();
+        myRole = 'host'; appMode = 'online-host'; myNick = s.nick; roomCode = s.roomCode;
+        maxPlayers = s.maxPlayers || 4; history = s.history || []; gameState = s.gameState;
+        playerConns = (s.players || []).map(p => ({ ...p, conn: null, connected: false, deadline: Date.now() + RECONNECT_MS, lastPong: Date.now() }));
+        peer = new Peer(peerIdFor(roomCode));
+        peer.on('open', () => {
+          document.getElementById('start-modal').classList.add('hidden');
+          enableSocialUI(true);
+          showToast(`♻️ 방 ${roomCode} 복구 완료!`);
+          syncAndRender();
+        });
+        peer.on('connection', attachHostConnEvents);
+      }
+
+      function startOnlineGame(fillAI) {
+        const players = [{ name: myNick, isAI: false }];
+        playerConns.forEach(p => players.push({ name: p.name, isAI: false }));
+        if (fillAI) {
+          while (players.length < maxPlayers) {
+            players.push({ name: `AI ${players.length}`, isAI: true });
+          }
+        }
+        if (players.length < 2) { showToast('최소 2명이 필요합니다. AI 채우기를 켜주세요.', true); return; }
+        gameState = createInitialState(players, selectedGoal);
+        document.getElementById('start-modal').classList.add('hidden');
+        syncAndRender();
+      }
+
+      function openClientConn() {
+        if (!joinCtx || !window.Peer) return;
+        const c = joinCtx;
+        if (peer) { try { peer.destroy(); } catch {} }
+        const me = new Peer();
+        peer = me;
+        const statusEl = document.getElementById(c.spectate ? 'spec-status' : 'join-status');
+        me.on('open', () => {
+          const conn = me.connect(peerIdFor(c.code));
+          hostConn = conn;
+          conn.on('open', () => {
+            conn.send({ type: 'join', nick: c.nick, spectate: c.spectate, token: c.token });
+          });
+          conn.on('data', data => {
+            if (!data) return;
+            if (data.type === 'ping') { if (live(conn)) conn.send({ type: 'pong' }); return; }
+            if (data.type === 'err') { statusEl.textContent = '❌ ' + data.text; return; }
+            if (data.type === 'welcome') {
+              everJoined = true; retryCount = 0; showConn(false);
+              myRole = data.role;
+              appMode = data.role === 'spectator' ? 'online-spec' : 'online-client';
+              myPlayerIndex = data.playerIndex;
+              if (data.token) {
+                joinCtx.token = data.token;
+                store.set(CLIENT_KEY, { code: c.code, nick: c.nick, spectate: c.spectate, token: data.token });
+              }
+              enableSocialUI(true);
+              if (statusEl) statusEl.textContent = `✅ 방 ${c.code} 입장 완료!`;
+              (data.chatHistory || []).forEach(appendChatLine);
+            } else if (data.type === 'state') {
+              showConn(false);
+              document.getElementById('start-modal').classList.add('hidden');
+              applyViewState(data.view);
+            } else if (data.type === 'chat') {
+              appendChatLine(data.payload); SoundFX.chat();
+            } else if (data.type === 'emoji') {
+              spawnFloatingEmoji(data.emoji);
+            }
+          });
+          conn.on('close', () => { if (me === peer) handleClientDrop(); });
+        });
+        me.on('error', () => { if (me === peer) handleClientDrop(); });
+      }
+
+      function handleClientDrop() {
+        if (!joinCtx || retryCount > 45) return;
+        retryCount++;
+        showConn(true, retryCount);
+        clearTimeout(retryTimer);
+        retryTimer = setTimeout(openClientConn, 2000);
+      }
+
+      function joinRoom(code, nick, isSpectate) {
+        if (!/^\d{4}$/.test(code)) { showToast('4자리 방 번호를 입력해 주세요.', true); return; }
+        cleanup();
+        myNick = nick || (isSpectate ? '관전자' : '참가자');
+        roomCode = code;
+        joinCtx = { code, nick: myNick, spectate: !!isSpectate, token: null };
+        document.getElementById(isSpectate ? 'spec-status' : 'join-status').textContent = `🔄 방 ${code} 연결 중...`;
+        openClientConn();
+      }
+
+      function tryResume() {
+        const s = store.get(CLIENT_KEY);
+        if (!s || !/^\d{4}$/.test(s.code)) return false;
+        myNick = s.nick; roomCode = s.code;
+        joinCtx = { code: s.code, nick: s.nick, spectate: !!s.spectate, token: s.token };
+        openClientConn();
+        return true;
+      }
+
+      function sendAction(action, extra) {
+        if (appMode === 'online-client' && live(hostConn)) {
+          hostConn.send({ type: 'action', action, ...extra });
+        }
+      }
+      function sendChat(text) {
+        const clean = text.trim(); if (!clean) return;
+        const payload = { sender: myNick, role: myRole, text: clean };
+        if (myRole === 'host') broadcastChat(payload);
+        else if (live(hostConn)) hostConn.send({ type: 'chat', payload });
+      }
+      function sendEmoji(emoji) {
+        if (myRole === 'host') broadcastEmoji(emoji);
+        else if (live(hostConn)) hostConn.send({ type: 'emoji', emoji });
+      }
+      function copyLink(spectate) {
+        if (!roomCode) return;
+        const url = `${location.origin}${location.pathname}?room=${roomCode}${spectate ? '&spectate=1' : ''}`;
+        const ta = document.createElement('textarea');
+        ta.value = url; document.body.appendChild(ta); ta.select();
+        document.execCommand('copy'); ta.remove();
+        showToast(spectate ? '👀 관전 링크가 복사되었습니다!' : '🔗 대결 초대 링크가 복사되었습니다!');
+      }
+      function resetRecord() {
+        history = [];
+        if (gameState) syncAndRender();
+      }
+
+      return {
+        createRoom, restoreHost, hasSavedHost, startOnlineGame, joinRoom, tryResume,
+        broadcastGameState, saveHostSession, hasDisconnected, getPauseInfo, recordWin, getRecord,
+        sendAction, sendChat, sendEmoji, copyLink, resetRecord, clearUnread: () => { unreadCount = 0; updateUnreadBadge(); }
+      };
+    })();
+
+    /* =========================================================================
+     * 9. UI Event Binding (Bound immediately on DOMContentLoaded)
+     * ========================================================================= */
+    function bindEvents() {
+      document.querySelectorAll('#start-modal .tab-btn[data-mode]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#start-modal .tab-btn[data-mode]').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          selectedModeTab = btn.dataset.mode;
+          document.getElementById('panel-offline').style.display = selectedModeTab === 'online' ? 'none' : 'block';
+          document.getElementById('panel-online').style.display = selectedModeTab === 'online' ? 'block' : 'none';
+        });
+      });
+
+      document.querySelectorAll('#panel-online .tab-btn[data-otab]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#panel-online .tab-btn[data-otab]').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          selectedOnlineTab = btn.dataset.otab;
+          ['host', 'join', 'spec'].forEach(t => {
+            document.getElementById(`otab-${t}`).style.display = t === selectedOnlineTab ? 'block' : 'none';
+          });
+        });
+      });
+
+      document.querySelectorAll('#goal-chips .opt-chip').forEach(c => {
+        c.addEventListener('click', () => {
+          document.querySelectorAll('#goal-chips .opt-chip').forEach(x => x.classList.remove('active'));
+          c.classList.add('active'); selectedGoal = Number(c.dataset.goal) || 15;
+        });
+      });
+      document.querySelectorAll('#player-count-chips .opt-chip').forEach(c => {
+        c.addEventListener('click', () => {
+          document.querySelectorAll('#player-count-chips .opt-chip').forEach(x => x.classList.remove('active'));
+          c.classList.add('active'); selectedPlayerCount = Number(c.dataset.cnt) || 2;
+        });
+      });
+      document.querySelectorAll('#online-max-chips .opt-chip').forEach(c => {
+        c.addEventListener('click', () => {
+          document.querySelectorAll('#online-max-chips .opt-chip').forEach(x => x.classList.remove('active'));
+          c.classList.add('active'); selectedOnlineMax = Number(c.dataset.max) || 4;
+        });
+      });
+
+      document.getElementById('btn-start-offline').addEventListener('click', () => {
+        const nick = document.getElementById('offline-nick').value.trim() || '상인';
+        const isSolo = selectedModeTab === 'solo';
+        appMode = isSolo ? 'solo' : 'local';
+        const players = [{ name: nick, isAI: false }];
+        for (let i = 1; i < selectedPlayerCount; i++) {
+          players.push({ name: isSolo ? `AI 상인 ${i}` : `상인 ${i + 1}`, isAI: isSolo });
+        }
+        gameState = createInitialState(players, selectedGoal);
+        selectedGems = [];
+        document.getElementById('start-modal').classList.add('hidden');
+        syncAndRender();
+      });
+
+      document.getElementById('btn-create-room').addEventListener('click', () => {
+        Net.createRoom(document.getElementById('online-nick').value.trim(), selectedOnlineMax);
+      });
+      document.getElementById('btn-copy-invite').addEventListener('click', () => Net.copyLink(false));
+      document.getElementById('btn-copy-spectate').addEventListener('click', () => Net.copyLink(true));
+      document.getElementById('btn-host-start').addEventListener('click', () => {
+        Net.startOnlineGame(document.getElementById('chk-ai-fill').checked);
+      });
+      document.getElementById('btn-join-room').addEventListener('click', () => {
+        Net.joinRoom(document.getElementById('join-room-code').value.trim(), document.getElementById('online-nick').value.trim(), false);
+      });
+      document.getElementById('btn-spec-room').addEventListener('click', () => {
+        Net.joinRoom(document.getElementById('spec-room-code').value.trim(), document.getElementById('online-nick').value.trim(), true);
+      });
+      document.getElementById('btn-restore-host').addEventListener('click', () => Net.restoreHost());
+
+      document.getElementById('btn-toggle-market').addEventListener('click', () => {
+        const isCollapsed = document.getElementById('market-overlay').classList.toggle('collapsed');
+        document.getElementById('players-strip').style.display = isCollapsed ? 'none' : 'flex';
+      });
+      document.getElementById('btn-reset-cam').addEventListener('click', () => Scene3D.resetCamera());
+      document.getElementById('btn-rules').addEventListener('click', () => document.getElementById('rules-modal').classList.remove('hidden'));
+      document.getElementById('btn-rules-close').addEventListener('click', () => document.getElementById('rules-modal').classList.add('hidden'));
+      document.getElementById('btn-sound').addEventListener('click', e => {
+        e.currentTarget.textContent = SoundFX.toggleMute() ? '🔇' : '🔊';
+      });
+      document.getElementById('btn-new-game').addEventListener('click', () => {
+        document.getElementById('start-modal').classList.remove('hidden');
+      });
+      document.getElementById('hud-record').addEventListener('click', () => {
+        document.getElementById('record-panel').classList.toggle('open');
+      });
+      document.getElementById('btn-reset-record').addEventListener('click', () => Net.resetRecord());
+
+      document.getElementById('gem-bank-list').addEventListener('click', e => {
+        const btn = e.target.closest('.gem-btn');
+        if (!btn || btn.disabled || !lastView) return;
+        const g = btn.dataset.gem;
+        const st = lastView.state;
+        const cnt = selectedGems.filter(x => x === g).length;
+        if (selectedGems.length === 0) {
+          selectedGems.push(g);
+        } else if (selectedGems.length === 1 && selectedGems[0] === g) {
+          if ((st.bank[g] || 0) >= 4) {
+            selectedGems.push(g);
+          } else {
+            showToast(`${GEM_META[g].name} 잔여 토큰이 3개 이하라 같은 색 2개를 가져올 수 없습니다. (4개 이상 필요)`, true);
+            return;
+          }
+        } else if (cnt > 0) {
+          if (selectedGems.length >= 2 && selectedGems[0] !== selectedGems[1]) {
+            showToast('이미 다른 색을 선택 중입니다. 다시 누르거나 초기화하세요.', true);
+          }
+          selectedGems = selectedGems.filter(x => x !== g);
+        } else if (selectedGems.length === 2 && selectedGems[0] === selectedGems[1]) {
+          showToast('같은 색 2개와 다른 색은 함께 가져올 수 없습니다.', true);
+          return;
+        } else if (selectedGems.length < 3) {
+          selectedGems.push(g);
+        } else {
+          showToast('최대 3개까지만 선택할 수 있습니다.', true);
+          return;
+        }
+        applyViewState(lastView);
+      });
+
+      document.getElementById('btn-clear-sel').addEventListener('click', () => {
+        selectedGems = [];
+        if (lastView) applyViewState(lastView);
+      });
+      document.getElementById('btn-take-gems').addEventListener('click', () => {
+        if (!lastView || !selectedGems.length) return;
+        const gems = selectedGems.slice();
+        if (appMode === 'online-client') {
+          Net.sendAction('takeGems', { gems });
+          selectedGems = [];
+        } else {
+          processTakeGems(lastView.state.turn, gems);
+        }
+      });
+
+      document.getElementById('tiers-wrap').addEventListener('click', e => {
+        const deck = e.target.closest('.deck-card');
+        if (deck) { openCardModal({ source: 'deck', tier: Number(deck.dataset.tier) }); return; }
+        const card = e.target.closest('.dev-card');
+        if (card && card.dataset.src === 'market') {
+          openCardModal({ source: 'market', tier: Number(card.dataset.tier), index: Number(card.dataset.idx) });
+        }
+      });
+
+      document.getElementById('players-strip').addEventListener('click', e => {
+        const chip = e.target.closest('.res-chip[data-res-idx]');
+        if (!chip) return;
+        openCardModal({ source: 'reserved', owner: Number(chip.dataset.resOwner), index: Number(chip.dataset.resIdx) });
+      });
+
+      document.getElementById('btn-card-close').addEventListener('click', () => document.getElementById('card-modal').classList.add('hidden'));
+      document.getElementById('btn-card-buy').addEventListener('click', () => {
+        if (!modalCardRef || !lastView) return;
+        const p = modalCardRef;
+        document.getElementById('card-modal').classList.add('hidden');
+        if (appMode === 'online-client') Net.sendAction('buy', { payload: p });
+        else processBuyCard(lastView.state.turn, p);
+      });
+      document.getElementById('btn-card-reserve').addEventListener('click', () => {
+        if (!modalCardRef || !lastView) return;
+        const p = modalCardRef;
+        document.getElementById('card-modal').classList.add('hidden');
+        if (appMode === 'online-client') Net.sendAction('reserve', { payload: p });
+        else processReserveCard(lastView.state.turn, p);
+      });
+
+      document.getElementById('discard-list').addEventListener('click', e => {
+        const btn = e.target.closest('[data-discard]');
+        if (!btn || !lastView) return;
+        if (appMode === 'online-client') Net.sendAction('discard', { gem: btn.dataset.discard });
+        else processDiscardGem(lastView.state.turn, btn.dataset.discard);
+      });
+      document.getElementById('noble-choice-list').addEventListener('click', e => {
+        const btn = e.target.closest('[data-pick-noble]');
+        if (!btn || !lastView) return;
+        if (appMode === 'online-client') Net.sendAction('noble', { nobleId: btn.dataset.pickNoble });
+        else processChooseNoble(lastView.state.turn, btn.dataset.pickNoble);
+      });
+
+      document.getElementById('btn-rematch').addEventListener('click', () => {
+        if (appMode === 'online-client' || appMode === 'online-spec') {
+          showToast('방장이 다시 대결하기를 눌러야 시작됩니다.');
+          return;
+        }
+        if (!gameState) return;
+        const cfgs = gameState.players.map(p => ({ name: p.name, isAI: p.isAI }));
+        gameState = createInitialState(cfgs, gameState.targetScore);
+        document.getElementById('result-modal').classList.add('hidden');
+        Fireworks.stop();
+        syncAndRender();
+      });
+      document.getElementById('btn-result-lobby').addEventListener('click', () => {
+        document.getElementById('result-modal').classList.add('hidden');
+        Fireworks.stop();
+        document.getElementById('start-modal').classList.remove('hidden');
+      });
+
+      document.getElementById('chat-toggle-btn').addEventListener('click', () => {
+        chatOpen = !chatOpen;
+        document.getElementById('chat-panel').classList.toggle('open', chatOpen);
+        if (chatOpen) Net.clearUnread();
+      });
+      document.getElementById('chat-form').addEventListener('submit', e => {
+        e.preventDefault();
+        const inp = document.getElementById('chat-input');
+        Net.sendChat(inp.value); inp.value = '';
+      });
+      document.querySelectorAll('.emoji-btn').forEach(btn => {
+        btn.addEventListener('click', () => Net.sendEmoji(btn.dataset.emoji));
+      });
+    }
+
+    function checkUrlParams() {
+      const sp = new URLSearchParams(location.search);
+      const room = sp.get('room');
+      const spec = sp.get('spectate') === '1';
+      if (room && /^\d{4}$/.test(room)) {
+        document.querySelector('#start-modal .tab-btn[data-mode="online"]').click();
+        document.querySelector(`#panel-online .tab-btn[data-otab="${spec ? 'spec' : 'join'}"]`).click();
+        document.getElementById(spec ? 'spec-room-code' : 'join-room-code').value = room;
+      }
+    }
+
+    setInterval(() => {
+      const el = document.getElementById('pause-banner');
+      if (pauseDeadline > Date.now()) {
+        const sec = Math.ceil((pauseDeadline - Date.now()) / 1000);
+        el.textContent = `⏸️ ${pauseName}님 접속 끊김 · 재접속 대기 ${sec}초`;
+        el.classList.add('show');
+      } else {
+        el.classList.remove('show');
+      }
+    }, 500);
+
+    document.addEventListener('DOMContentLoaded', () => {
+      bindEvents();
+      try { Scene3D.init(); } catch {}
+      try {
+        if (!Net.tryResume()) checkUrlParams();
+        if (Net.hasSavedHost()) document.getElementById('restore-box').style.display = 'block';
+      } catch {}
+    });
+
+    (function () {
+      let isLeaving = false;
+      try { history.pushState({ gameGuard: true }, '', location.href); } catch {}
+      window.addEventListener('popstate', () => {
+        if (isLeaving) return;
+        isLeaving = true;
+        history.pushState({ gameGuard: true }, '', location.href);
+        showToast('종료하려면 브라우저 닫기/뒤로가기를 한 번 더 눌러주세요.');
+        setTimeout(() => { isLeaving = false; }, 2200);
+      });
+      window.addEventListener('beforeunload', e => {
+        if (gameState && gameState.winnerIndex === null) {
+          e.preventDefault(); e.returnValue = '';
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
