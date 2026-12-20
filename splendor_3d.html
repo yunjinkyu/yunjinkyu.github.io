@@ -164,13 +164,6 @@
       color: #ffe8ad; cursor: pointer;
     }
     .res-chip:hover { background: rgba(240,194,94,0.35); }
-    .p-purchased-row { display: flex; gap: 3px; margin-top: 4px; flex-wrap: wrap; }
-    .pur-chip {
-      display: inline-flex; align-items: center; gap: 2px;
-      font-size: 10px; font-weight: 800; padding: 1px 4px; border-radius: 5px;
-      background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.28);
-      color: #fff;
-    }
 
     /* Gem Bank Bar */
     #bank-bar {
@@ -215,47 +208,12 @@
     }
     .bank-actions { display: flex; gap: 5px; align-items: center; }
 
-    /* Always-Visible My Held Tokens HUD Bar */
-    #my-tokens-bar {
-      background: rgba(24, 14, 8, 0.94);
-      border: 1.5px solid #e6b858;
-      border-radius: 14px;
-      padding: 6px 10px;
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
-      flex-wrap: wrap;
-      box-shadow: var(--shadow);
-      backdrop-filter: blur(8px);
-    }
-    .my-tok-title {
-      font-size: 12px; font-weight: 900; color: var(--gold);
-      display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
-    }
-    .my-tok-total {
-      font-size: 11px; font-weight: 900; padding: 2px 8px; border-radius: 999px;
-      background: rgba(255,255,255,0.12); color: #fff; border: 1px solid rgba(255,255,255,0.28);
-    }
-    .my-tok-total.warn { background: #b45309; border-color: #fcd34d; color: #fffbeb; }
-    .my-tok-total.over { background: #b91c1c; border-color: #fca5a5; color: #fef2f2; }
-    .my-tok-list { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; }
-    .my-tok-chip {
-      display: inline-flex; align-items: center; gap: 4px;
-      padding: 3px 7px; border-radius: 10px;
-      background: rgba(255,255,255,0.08);
-      border: 1px solid rgba(255,255,255,0.22);
-      font-size: 12px; font-weight: 800; color: #fff;
-    }
-    .my-tok-num { font-size: 14px; font-weight: 900; min-width: 12px; text-align: center; }
-    .my-tok-bonus {
-      font-size: 10px; font-weight: 800; padding: 0 4px; border-radius: 4px;
-      background: rgba(240,194,94,0.22); border: 1px solid rgba(240,194,94,0.55); color: #ffe7a3;
-    }
-
     /* Compact 2D Market Drawer (Fast Mobile/PC selection synced with 3D) */
     #market-overlay {
       position: fixed; top: 50px; left: 50%; transform: translateX(-50%);
       z-index: 22;
       width: min(920px, calc(100vw - 16px));
-      max-height: calc(100vh - 205px);
+      max-height: calc(100vh - 180px);
       overflow-y: auto;
       background: rgba(30, 17, 10, 0.86);
       border: 1px solid var(--border-gold);
@@ -270,7 +228,7 @@
       display: flex; justify-content: space-between; align-items: center;
     }
 
-    /* Noble Tiles (photo-inspired portrait + translucent left strip + cost badges with gem SVG) */
+    /* Noble Tiles */
     .nobles-row { display: flex; gap: 7px; overflow-x: auto; padding-bottom: 5px; }
     .noble-card {
       position: relative;
@@ -345,7 +303,6 @@
       border-color: #4ade80;
       box-shadow: 0 0 0 2px rgba(74,222,128,0.65), 0 6px 14px rgba(0,0,0,0.5);
     }
-    /* Real Splendor card art themes by bonus color */
     .dev-card.b-white { background: linear-gradient(180deg, rgba(255,255,255,0.88) 0%, rgba(219,234,254,0.85) 38%, rgba(148,163,184,0.92) 72%, rgba(71,85,105,0.96) 100%); }
     .dev-card.b-blue  { background: linear-gradient(180deg, rgba(186,230,253,0.9) 0%, rgba(96,165,250,0.82) 38%, rgba(29,78,216,0.9) 75%, rgba(23,37,84,0.96) 100%); }
     .dev-card.b-green { background: linear-gradient(180deg, rgba(254,240,138,0.85) 0%, rgba(134,239,172,0.8) 38%, rgba(21,128,61,0.92) 74%, rgba(5,46,22,0.96) 100%); }
@@ -643,40 +600,38 @@
       #market-overlay {
         top: 44px;
         width: calc(100vw - 8px);
-        max-height: calc(100dvh - 305px);
-        padding: 6px;
+        max-height: calc(100dvh - 48px);
+        padding: 6px 6px 210px 6px;
+        -webkit-overflow-scrolling: touch;
       }
       .mkt-row-title { font-size: 10px; }
-      .noble-card { width: 82px; height: 76px; }
-      .noble-strip { width: 34px; padding: 2px; }
-      .noble-pts { font-size: 18px; }
-      .noble-req-chip { height: 15px; }
-      .noble-req-num { width: 13px; height: 13px; font-size: 9px; }
+      .noble-card { width: 90px; height: 84px; }
+      .noble-strip { width: 36px; padding: 2px; }
+      .noble-pts { font-size: 19px; }
+      .noble-req-chip { height: 16px; }
+      .noble-req-num { width: 14px; height: 14px; font-size: 9px; }
       .noble-req-chip .gem-svg { width: 11px; height: 11px; }
       .tier-row {
-        grid-template-columns: 36px repeat(4, minmax(0, 1fr));
-        gap: 3px;
+        grid-template-columns: 38px repeat(4, minmax(0, 1fr));
+        gap: 4px;
         overflow-x: hidden;
       }
-      .deck-card { min-height: 76px; font-size: 9px; padding: 3px 2px; }
-      .dev-card { min-height: 76px; border-width: 1.5px; border-radius: 8px; }
-      .dev-top { min-height: 22px; padding: 2px 4px; }
-      .dev-pts { font-size: 15px; }
-      .dev-bonus { width: 18px; height: 18px; right: 3px; top: 2px; }
-      .dev-bonus .gem-svg { width: 17px; height: 17px; }
-      .dev-costs { gap: 2px; padding: 2px 3px 3px; }
-      .cost-chip { height: 16px; gap: 2px; padding: 0 2px 0 0; }
-      .cost-chip .cost-num { width: 15px; height: 15px; font-size: 9px; border-width: 1px; }
-      .cost-chip .gem-svg { width: 12px; height: 12px; }
+      .deck-card { min-height: 92px; font-size: 10px; padding: 4px 2px; }
+      .dev-card { min-height: 92px; border-width: 1.5px; border-radius: 9px; }
+      .dev-top { min-height: 24px; padding: 2px 5px; }
+      .dev-pts { font-size: 17px; }
+      .dev-bonus { width: 20px; height: 20px; right: 4px; top: 2px; }
+      .dev-bonus .gem-svg { width: 19px; height: 19px; }
+      .dev-costs { gap: 2px; padding: 3px 4px 4px; }
+      .cost-chip { height: 18px; gap: 2px; padding: 0 2px 0 0; }
+      .cost-chip .cost-num { width: 17px; height: 17px; font-size: 10px; border-width: 1px; }
+      .cost-chip .gem-svg { width: 13px; height: 13px; }
       #play-dock { width: calc(100vw - 8px); bottom: 6px; gap: 4px; }
-      .p-card { flex: 1 0 130px; padding: 5px 6px; }
-      #my-tokens-bar { padding: 5px 7px; gap: 4px; }
-      .my-tok-chip { padding: 2px 5px; font-size: 11px; gap: 3px; }
-      .my-tok-num { font-size: 12px; }
+      .p-card { flex: 1 0 135px; padding: 5px 6px; }
       #bank-bar { padding: 5px 6px; gap: 4px; }
       .gem-btn { min-width: 48px; padding: 3px 7px 3px 3px; font-size: 11px; border-width: 2.5px; }
       .chip-gem-well { width: 20px; height: 20px; }
-      #social-widget { bottom: 268px; }
+      #social-widget { bottom: 186px; }
     }
   </style>
 </head>
@@ -727,13 +682,6 @@
   <!-- Bottom Play Dock -->
   <div id="play-dock">
     <div id="players-strip"></div>
-    <div id="my-tokens-bar">
-      <div class="my-tok-title">
-        <span>💼 내 보유 토큰</span>
-        <span id="my-tok-total" class="my-tok-total">총 0 / 10개</span>
-      </div>
-      <div class="my-tok-list" id="my-tokens-list"></div>
-    </div>
     <div id="bank-bar">
       <div class="gem-bank-list" id="gem-bank-list"></div>
       <div class="bank-actions">
@@ -966,7 +914,6 @@
       gold:  { name: '황금', short: '금', hex: 0xeab308, css: '#eab308', cls: 'gem-gold', ccls: 'c-gold' }
     };
 
-    // Real gem-cut inline SVG icons (Diamond, Sapphire, Emerald, Ruby, Onyx, Gold)
     function gemSVG(color, size = 18) {
       const s = `width="${size}" height="${size}" class="gem-svg" viewBox="0 0 24 24" aria-hidden="true"`;
       if (color === 'white') {
@@ -987,7 +934,6 @@
       return `<svg ${s}><circle cx="12" cy="12" r="9.5" fill="#eab308" stroke="#854d0e" stroke-width="1.4"/><circle cx="12" cy="12" r="6.8" fill="#facc15" stroke="#ca8a04" stroke-width="1"/><polygon points="12,6.5 13.7,10.2 17.5,10.6 14.6,13.2 15.5,17 12,15 8.5,17 9.4,13.2 6.5,10.6 10.3,10.2" fill="#fef08a"/></svg>`;
     }
 
-    // Renaissance Noble Portrait Themes (matches the physical Splendor tiles)
     const NOBLE_THEMES = {
       n1:  { bg1: '#c7b8a1', bg2: '#5c4b3b', robe: '#1f2937', trim: '#e2e8f0', skin: '#f1c7a6', hair: '#5a3a22', hat: 'ruff' },
       n2:  { bg1: '#a3b8c8', bg2: '#485966', robe: '#1e293b', trim: '#eab308', skin: '#e8b994', hair: '#2b1e16', hat: 'hood' },
@@ -1031,7 +977,6 @@
       </svg>`;
     }
 
-    // Card generator helper: rotates cost patterns across the 5 bonus colors
     function makeDeckByPatterns(tier, patterns) {
       const list = [];
       let seq = 1;
@@ -1049,7 +994,6 @@
       return list;
     }
 
-    // 40 Lv.1 cards (8 patterns * 5 colors)
     const BASE_T1 = makeDeckByPatterns(1, [
       [0, 0, 1, 1, 1, 1],
       [0, 0, 1, 2, 1, 1],
@@ -1060,7 +1004,6 @@
       [0, 1, 0, 0, 0, 3],
       [1, 0, 0, 4, 0, 0]
     ]);
-    // 30 Lv.2 cards (6 patterns * 5 colors)
     const BASE_T2 = makeDeckByPatterns(2, [
       [1, 0, 3, 2, 2, 0],
       [1, 2, 0, 3, 0, 2],
@@ -1069,7 +1012,6 @@
       [2, 3, 0, 0, 0, 5],
       [3, 6, 0, 0, 0, 0]
     ]);
-    // 20 Lv.3 cards (4 patterns * 5 colors)
     const BASE_T3 = makeDeckByPatterns(3, [
       [3, 0, 3, 3, 5, 3],
       [4, 7, 0, 0, 0, 0],
@@ -1125,7 +1067,6 @@
         applause() {
           const c = ensure(); if (!c) return;
           const now = c.currentTime;
-          // Create multiple staggered short filtered-noise bursts to sound like rhythmic clapping
           const clapTimes = [0.05, 0.2, 0.34, 0.48, 0.62, 0.78, 0.94, 1.12, 1.28, 1.46, 1.65, 1.85, 2.08];
           clapTimes.forEach((delay, idx) => {
             const len = Math.floor(c.sampleRate * 0.09);
@@ -1192,7 +1133,7 @@
       document.getElementById('aurora-msg-top').textContent = `👑 ${playerName} 님이 귀족카드를 방문하십니다.`;
       document.getElementById('aurora-card-frame').innerHTML = renderNobleTileHTML(noble, true);
       ov.classList.remove('show');
-      void ov.offsetWidth; // restart CSS animation cleanly
+      void ov.offsetWidth;
       ov.classList.add('show');
       SoundFX.applause();
       clearTimeout(nobleAuroraTimer);
@@ -1726,12 +1667,10 @@
         const g = cv.getContext('2d');
         const t = NOBLE_THEMES[noble.id] || NOBLE_THEMES.n1;
 
-        // Background gradient
         const bg = g.createLinearGradient(0, 0, 160, 160);
         bg.addColorStop(0, t.bg1); bg.addColorStop(1, t.bg2);
         g.fillStyle = bg; g.fillRect(0, 0, 160, 160);
 
-        // Portrait silhouette on right
         g.fillStyle = t.robe;
         g.beginPath(); g.ellipse(106, 152, 52, 58, 0, 0, Math.PI * 2); g.fill();
         g.strokeStyle = t.trim; g.lineWidth = 5;
@@ -1753,19 +1692,16 @@
         g.fillStyle = '#1f1612';
         g.beginPath(); g.arc(98, 62, 2.8, 0, Math.PI * 2); g.arc(114, 62, 2.8, 0, Math.PI * 2); g.fill();
 
-        // Left translucent white strip
         g.fillStyle = 'rgba(255,255,255,0.68)';
         g.fillRect(4, 4, 58, 152);
         g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 2;
         g.beginPath(); g.moveTo(62, 4); g.lineTo(62, 156); g.stroke();
 
-        // Score 3 at top left
         g.font = '900 40px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
         g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,0.8)';
         g.strokeText('3', 33, 29);
         g.fillStyle = '#ffffff'; g.fillText('3', 33, 29);
 
-        // Cost badges: colored rounded square with number + gem icon on the right
         let ry = 136;
         COLORS.forEach(c => {
           const v = noble.req[c] || 0; if (!v) return;
@@ -2058,7 +1994,7 @@
         pauseDeadline = 0;
       }
 
-      // Nobles (photo-inspired portrait + cost badges with gem SVG)
+      // Nobles
       const nRow = document.getElementById('nobles-row');
       nRow.innerHTML = st.nobles.map(n => renderNobleTileHTML(n, curP && canAffordNoble(curP, n))).join('') || '<span style="font-size:11px;color:#d7c09a;">남은 귀족 없음</span>';
 
@@ -2089,7 +2025,7 @@
         </div>`;
       }).join('');
 
-      // Players summary strip
+      // Players summary strip (includes each player's tokens & bonus cards clearly)
       const pStrip = document.getElementById('players-strip');
       pStrip.innerHTML = st.players.map((p, idx) => {
         const isActive = idx === st.turn && st.winnerIndex === null;
@@ -2116,27 +2052,6 @@
           ${resHtml ? `<div class="p-reserved-row">${resHtml}</div>` : ''}
         </div>`;
       }).join('');
-
-      const myTokensBar = document.getElementById('my-tokens-bar');
-      if (me) {
-        myTokensBar.style.display = 'flex';
-        const tot = totalTokens(me);
-        const totEl = document.getElementById('my-tok-total');
-        totEl.textContent = `총 ${tot} / 10개`;
-        totEl.className = 'my-tok-total' + (tot > 10 ? ' over' : (tot >= 9 ? ' warn' : ''));
-        document.getElementById('my-tokens-list').innerHTML = ALL_GEMS.map(g => {
-          const t = me.tokens[g] || 0;
-          const b = g === 'gold' ? 0 : (me.bonuses[g] || 0);
-          return `<div class="my-tok-chip" title="${GEM_META[g].name} 토큰 ${t}개${g === 'gold' ? '' : ` / 카드 할인 +${b}`}">
-            ${gemSVG(g, 18)}
-            <span>${GEM_META[g].short}</span>
-            <span class="my-tok-num">${t}</span>
-            ${g === 'gold' ? '' : `<span class="my-tok-bonus">+${b}</span>`}
-          </div>`;
-        }).join('');
-      } else {
-        myTokensBar.style.display = 'none';
-      }
 
       const bankList = document.getElementById('gem-bank-list');
       bankList.innerHTML = ALL_GEMS.map(g => {
@@ -2176,7 +2091,6 @@
         dModal.classList.add('hidden');
       }
 
-      // Noble Choice Modal
       const nbModal = document.getElementById('noble-modal');
       if (isMyTurn && st.phase === 'noble') {
         document.getElementById('noble-choice-list').innerHTML = st.pendingNobles.map(nid => {
@@ -2272,7 +2186,7 @@
           const p = particles[i];
           p.x += p.vx;
           p.y += p.vy;
-          p.vy += 0.055; // gentle gravity
+          p.vy += 0.055;
           p.vx *= 0.985;
           p.alpha -= p.decay;
           p.twinkle += 0.28;
