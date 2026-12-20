@@ -637,9 +637,46 @@
     #firework-canvas.show { display: block; }
 
     @media (max-width: 640px) {
-      .tier-row { grid-template-columns: 48px repeat(4, minmax(96px, 1fr)); }
-      #social-widget { bottom: 162px; }
-      .p-card { flex: 1 0 135px; }
+      #top-hud { top: 6px; left: 6px; right: 6px; gap: 4px; }
+      .hud-pill { padding: 4px 8px; font-size: 11px; }
+      .icon-btn { width: 30px; height: 30px; font-size: 13px; }
+      #market-overlay {
+        top: 44px;
+        width: calc(100vw - 8px);
+        max-height: calc(100dvh - 305px);
+        padding: 6px;
+      }
+      .mkt-row-title { font-size: 10px; }
+      .noble-card { width: 82px; height: 76px; }
+      .noble-strip { width: 34px; padding: 2px; }
+      .noble-pts { font-size: 18px; }
+      .noble-req-chip { height: 15px; }
+      .noble-req-num { width: 13px; height: 13px; font-size: 9px; }
+      .noble-req-chip .gem-svg { width: 11px; height: 11px; }
+      .tier-row {
+        grid-template-columns: 36px repeat(4, minmax(0, 1fr));
+        gap: 3px;
+        overflow-x: hidden;
+      }
+      .deck-card { min-height: 76px; font-size: 9px; padding: 3px 2px; }
+      .dev-card { min-height: 76px; border-width: 1.5px; border-radius: 8px; }
+      .dev-top { min-height: 22px; padding: 2px 4px; }
+      .dev-pts { font-size: 15px; }
+      .dev-bonus { width: 18px; height: 18px; right: 3px; top: 2px; }
+      .dev-bonus .gem-svg { width: 17px; height: 17px; }
+      .dev-costs { gap: 2px; padding: 2px 3px 3px; }
+      .cost-chip { height: 16px; gap: 2px; padding: 0 2px 0 0; }
+      .cost-chip .cost-num { width: 15px; height: 15px; font-size: 9px; border-width: 1px; }
+      .cost-chip .gem-svg { width: 12px; height: 12px; }
+      #play-dock { width: calc(100vw - 8px); bottom: 6px; gap: 4px; }
+      .p-card { flex: 1 0 130px; padding: 5px 6px; }
+      #my-tokens-bar { padding: 5px 7px; gap: 4px; }
+      .my-tok-chip { padding: 2px 5px; font-size: 11px; gap: 3px; }
+      .my-tok-num { font-size: 12px; }
+      #bank-bar { padding: 5px 6px; gap: 4px; }
+      .gem-btn { min-width: 48px; padding: 3px 7px 3px 3px; font-size: 11px; border-width: 2.5px; }
+      .chip-gem-well { width: 20px; height: 20px; }
+      #social-widget { bottom: 268px; }
     }
   </style>
 </head>
